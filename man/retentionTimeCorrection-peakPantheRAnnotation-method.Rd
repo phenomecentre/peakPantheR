@@ -39,7 +39,9 @@ outliers during retention time correction}
 
 \item{rtWindowWidth}{(numeric) full width in seconds
 of the retention time window defined around the corrected retention time
-value for each compound}
+value for each compound. The window is clamped to the compound ROI (the
+extraction / cache envelope). A corrected window that does not overlap the
+ROI is not applied (warning) and the compound is treated as not corrected}
 
 \item{diagnostic}{(bool) If TRUE returns diagnostic plots (specific to each
 correction method)}

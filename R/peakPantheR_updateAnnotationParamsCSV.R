@@ -11,8 +11,9 @@
 #' \code{@TIC}, \code{@acquisitionTime}) and previous results
 #' (\code{@peakTables}, \code{@peakFit}). The returned object can be passed
 #' directly to \code{peakPantheR_parallelAnnotation} to refit against updated
-#' bounds without re-reading raw spectra from disk when bounds remain within
-#' the cached ROI.
+#' bounds. Raw spectra are not read again for the compounds whose \code{@ROI}
+#' is unchanged and whose \code{@uROI} stays inside it; a compound whose
+#' \code{@ROI} bounds changed is read again from disk at that annotation.
 #'
 #' The CSV format follows \code{peakPantheR_loadAnnotationParamsCSV}: either
 #' the basic layout (\code{cpdID, cpdName, rtMin, rt, rtMax, mzMin, mz, mzMax}),
@@ -86,6 +87,7 @@ peakPantheR_updateAnnotationParamsCSV <- function(annotation, CSVParamPath,
         annotation@uROI      <- params$uROI
         annotation@FIR       <- params$FIR
         annotation@uROIExist <- params$uROIExist
+        annotation@useUROI   <- params$uROIExist
     } else if (target == "ROI") {
         message('Note: target = "ROI" is deprecated for basic-layout CSVs. ',
                 'Future releases will update @uROI / @FIR by default; ',
@@ -100,6 +102,7 @@ peakPantheR_updateAnnotationParamsCSV <- function(annotation, CSVParamPath,
         annotation@FIR       <- new_bounds[, c("rtMin", "rtMax",
                                                 "mzMin", "mzMax")]
         annotation@uROIExist <- TRUE
+        annotation@useUROI   <- TRUE
     }
 
     methods::validObject(annotation)

@@ -53,7 +53,8 @@ as row and metadata as columns}
 
 \item{uROIExist}{NULL or a logical stating if uROI have been set}
 
-\item{useUROI}{NULL or a logical stating if uROI are to be used}
+\item{useUROI}{NULL or a logical stating if uROI are to be used. If NULL, the
+previous value is kept, or uROI are used if new compounds or uROI are set}
 
 \item{useFIR}{NULL or a logical stating if FIR are to be used}
 

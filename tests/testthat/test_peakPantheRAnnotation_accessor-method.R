@@ -135,7 +135,7 @@ test_that('accessors return the correct values', {
   # peakTables
   expect_equal(peakTables(filledAnnotation), expected_peakTables)
   # dataPoints
-  expect_equal(dataPoints(filledAnnotation), expected_dataPoints)
+  expect_equal(unstampDataPoints(dataPoints(filledAnnotation)), expected_dataPoints)
   # peakFit
   expect_equal(peakFit(filledAnnotation), expected_peakFit)
   # isAnnotated

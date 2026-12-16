@@ -133,7 +133,7 @@ test_that('no i j input returns an untouched object', {
   # peakTables
   expect_equal(noChange@peakTables, expected_peakTables)
   # dataPoints
-  expect_equal(noChange@dataPoints, expected_dataPoints)
+  expect_equal(unstampDataPoints(noChange@dataPoints), expected_dataPoints)
   # peakFit
   expect_equal(noChange@peakFit, expected_peakFit)
   # isAnnotated
@@ -184,7 +184,7 @@ test_that('missing i, set j', {
   # peakTables
   expect_equal(setJ@peakTables, expected_peakTables)
   # dataPoints
-  expect_equal(setJ@dataPoints, expected_dataPoints)
+  expect_equal(unstampDataPoints(setJ@dataPoints), expected_dataPoints)
   # peakFit
   expect_equal(setJ@peakFit, expected_peakFit)
   # isAnnotated
@@ -238,7 +238,7 @@ test_that('set i, missing j', {
   # peakTables
   expect_equal(setI@peakTables, expected_peakTables)
   # dataPoints
-  expect_equal(setI@dataPoints, expected_dataPoints)
+  expect_equal(unstampDataPoints(setI@dataPoints), expected_dataPoints)
   # peakFit
   expect_equal(setI@peakFit, expected_peakFit)
   # isAnnotated
@@ -295,7 +295,7 @@ test_that('set i, empty peakTables, dataPoints and peakFit', {
   # peakTables
   expect_equal(setIandNULL@peakTables, expected_peakTables)
   # dataPoints
-  expect_equal(setIandNULL@dataPoints, expected_dataPoints)
+  expect_equal(unstampDataPoints(setIandNULL@dataPoints), expected_dataPoints)
   # peakFit
   expect_equal(setIandNULL@peakFit, expected_peakFit)
   # isAnnotated
@@ -350,7 +350,7 @@ test_that('set i and j', {
   # peakTables
   expect_equal(setIJ@peakTables, expected_peakTables)
   # dataPoints
-  expect_equal(setIJ@dataPoints, expected_dataPoints)
+  expect_equal(unstampDataPoints(setIJ@dataPoints), expected_dataPoints)
   # peakFit
   expect_equal(setIJ@peakFit, expected_peakFit)
   # isAnnotated
@@ -405,7 +405,7 @@ test_that('reorder i and j', {
   # peakTables
   expect_equal(reorderIJ@peakTables, expected_peakTables)
   # dataPoints
-  expect_equal(reorderIJ@dataPoints, expected_dataPoints)
+  expect_equal(unstampDataPoints(reorderIJ@dataPoints), expected_dataPoints)
   # peakFit
   expect_equal(reorderIJ@peakFit, expected_peakFit)
   # isAnnotated

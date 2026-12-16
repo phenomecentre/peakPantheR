@@ -38,8 +38,9 @@ annotation in place and preserves cache-bearing slots (\code{@dataPoints},
 \code{@TIC}, \code{@acquisitionTime}) and previous results
 (\code{@peakTables}, \code{@peakFit}). The returned object can be passed
 directly to \code{peakPantheR_parallelAnnotation} to refit against updated
-bounds without re-reading raw spectra from disk when bounds remain within
-the cached ROI.
+bounds. Raw spectra are not read again for the compounds whose \code{@ROI}
+is unchanged and whose \code{@uROI} stays inside it; a compound whose
+\code{@ROI} bounds changed is read again from disk at that annotation.
 
 The CSV format follows \code{peakPantheR_loadAnnotationParamsCSV}: either
 the basic layout (\code{cpdID, cpdName, rtMin, rt, rtMax, mzMin, mz, mzMax}),

@@ -27,8 +27,8 @@ input_FIR[2,] <- c(5., 6., 7., 8.)
 
 # uROI
 input_uROI      <- data.frame(matrix(vector(), 2, 6, dimnames=list(c(), c("rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax"))), stringsAsFactors=FALSE)
-input_uROI[1,]  <- c(9., 10., 11., 12., 13., 14.)
-input_uROI[2,]  <- c(15., 16., 17., 18., 19., 20.)
+input_uROI[1,]  <- c(3330., 3340., 3350., 12., 13., 14.)
+input_uROI[2,]  <- c(3370., 3380., 3390., 18., 19., 20.)
 
 # TICs
 input_TIC <- c(2410533091, 2524040155, 2332817115)
@@ -93,6 +93,16 @@ input_dataPoints  <- list(ROIDataPoints1, ROIDataPoints2, ROIDataPoints3)
 # Object, fully filled
 filledAnnotation  <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_targetFeatTable, FIR=input_FIR, uROI=input_uROI, useFIR=TRUE, uROIExist=TRUE, useUROI=TRUE, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata, acquisitionTime=input_acquisitionTime, TIC=input_TIC, peakTables=input_peakTables, dataPoints=input_dataPoints, peakFit=input_peakFit, isAnnotated=TRUE)
 
+# Make the measured rt consistent with rt_dev_sec for the expected rt in use
+# (rt = expected rt + rt_dev_sec), as in an object annotated at that rt
+alignMeasuredRt <- function(annotation, expectedRt) {
+  for (i in seq_along(annotation@peakTables)) {
+    annotation@peakTables[[i]]$rt <- expectedRt + annotation@peakTables[[i]]$rt_dev_sec
+  }
+  return(annotation)
+}
+filledAnnotation  <- alignMeasuredRt(filledAnnotation, input_uROI$rt)
+
 
 test_that('rt correction on uROI, no plot', {
   # Test if object is modified correctly using uROI (original RT based on useUROI)
@@ -105,11 +115,11 @@ test_that('rt correction on uROI, no plot', {
   # so uROI$rt moves toward the observed peak (was `- drift` before — that
   # pushed the red target line away from real peaks).
   expected_uROI     <- data.frame(rtMin=double(), rt=double(), rtMax=double(), mzMin=double(), mz=double(), mzMax=double(), stringsAsFactors=FALSE)
-  expected_uROI[1,] <- list(rtMin=10.999586, rt=18.499586, rtMax=25.999586, mzMin=12, mz=13, mzMax=14)
-  expected_uROI[2,] <- list(rtMin=16.999586, rt=24.499586, rtMax=31.999586, mzMin=18, mz=19, mzMax=20)
+  expected_uROI[1,] <- list(rtMin=3340.999586, rt=3348.499586, rtMax=3355.999586, mzMin=12, mz=13, mzMax=14)
+  expected_uROI[2,] <- list(rtMin=3380.999586, rt=3388.499586, rtMax=3395.999586, mzMin=18, mz=19, mzMax=20)
   expected_FIR     <- data.frame(rtMin=double(), rtMax=double(), mzMin=double(), mzMax=double(), stringsAsFactors=FALSE)
-  expected_FIR[1,] <- list(rtMin=10.999586, rtMax=25.999586, mzMin=3, mzMax=4)
-  expected_FIR[2,] <- list(rtMin=16.999586, rtMax=31.999586, mzMin=7, mzMax=8)
+  expected_FIR[1,] <- list(rtMin=3340.999586, rtMax=3355.999586, mzMin=3, mzMax=4)
+  expected_FIR[2,] <- list(rtMin=3380.999586, rtMax=3395.999586, mzMin=7, mzMax=8)
 
   # run RT correction
   resultCorrected <- evaluate_promise(retentionTimeCorrection(annotation, rtCorrectionReference=c('ID-1'), method='constant', params=list(polynomialOrder=1), robust=TRUE, diagnostic=FALSE))
@@ -126,7 +136,7 @@ test_that('rt correction on ROI, no plot', {
   # Test if object is modified correctly using ROI (original RT based on useUROI)
 
   # input
-  annotation         <- filledAnnotation
+  annotation         <- alignMeasuredRt(filledAnnotation, input_targetFeatTable$rt)
   annotation@useUROI <- FALSE
 
   # expected ROI/uROI
@@ -157,15 +167,15 @@ test_that('rt correction plot (uROI)', {
 
   # expected ROI/uROI (uROI$rt + drift, same as 'rt correction on uROI' test)
   expected_uROI     <- data.frame(rtMin=double(), rt=double(), rtMax=double(), mzMin=double(), mz=double(), mzMax=double(), stringsAsFactors=FALSE)
-  expected_uROI[1,] <- list(rtMin=10.999586, rt=18.499586, rtMax=25.999586, mzMin=12, mz=13, mzMax=14)
-  expected_uROI[2,] <- list(rtMin=16.999586, rt=24.499586, rtMax=31.999586, mzMin=18, mz=19, mzMax=20)
+  expected_uROI[1,] <- list(rtMin=3340.999586, rt=3348.499586, rtMax=3355.999586, mzMin=12, mz=13, mzMax=14)
+  expected_uROI[2,] <- list(rtMin=3380.999586, rt=3388.499586, rtMax=3395.999586, mzMin=18, mz=19, mzMax=20)
   expected_FIR     <- data.frame(rtMin=double(), rtMax=double(), mzMin=double(), mzMax=double(), stringsAsFactors=FALSE)
-  expected_FIR[1,] <- list(rtMin=10.999586, rtMax=25.999586, mzMin=3, mzMax=4)
-  expected_FIR[2,] <- list(rtMin=16.999586, rtMax=31.999586, mzMin=7, mzMax=8)
+  expected_FIR[1,] <- list(rtMin=3340.999586, rtMax=3355.999586, mzMin=3, mzMax=4)
+  expected_FIR[2,] <- list(rtMin=3380.999586, rtMax=3395.999586, mzMin=7, mzMax=8)
   # expected plot properties
   expected_plotFrame <- data.frame(cpdID=character(), cpdName=character(), rt=double(), rt_dev_sec=double(), isReference=character(), correctedRt=double(), predictedRtDrift=double(), stringsAsFactors=FALSE)
-  expected_plotFrame[1, ] <- list(cpdID='ID-1', cpdName='Cpd 1', rt=10, rt_dev_sec=8.499586, isReference='Reference set', correctedRt=18.499586, predictedRtDrift=8.499586)
-  expected_plotFrame[2, ] <- list(cpdID='ID-2', cpdName='Cpd 2', rt=16, rt_dev_sec=16.361353, isReference='External set', correctedRt=24.499586, predictedRtDrift=8.499586)
+  expected_plotFrame[1, ] <- list(cpdID='ID-1', cpdName='Cpd 1', rt=3340, rt_dev_sec=8.499586, isReference='Reference set', correctedRt=3348.499586, predictedRtDrift=8.499586)
+  expected_plotFrame[2, ] <- list(cpdID='ID-2', cpdName='Cpd 2', rt=3380, rt_dev_sec=16.361353, isReference='External set', correctedRt=3388.499586, predictedRtDrift=8.499586)
 
   # run RT correction
   resultCorrected <- evaluate_promise(retentionTimeCorrection(annotation, rtCorrectionReference=c('ID-1'), method='constant', params=list(polynomialOrder=1), robust=TRUE, diagnostic=TRUE))
@@ -200,9 +210,9 @@ test_that('rt correction no rtCorrectionReferences', {
 
   # expected ROI/uROI (drift = +8.499586 added to uROI$rt)
   expected_uROI     <- data.frame(rtMin=double(), rt=double(), rtMax=double(), mzMin=double(), mz=double(), mzMax=double(), stringsAsFactors=FALSE)
-  expected_uROI[1,] <- list(rtMin=10.999586, rt=18.499586, rtMax=25.999586, mzMin=12, mz=13, mzMax=14)
+  expected_uROI[1,] <- list(rtMin=3340.999586, rt=3348.499586, rtMax=3355.999586, mzMin=12, mz=13, mzMax=14)
   expected_FIR     <- data.frame(rtMin=double(), rtMax=double(), mzMin=double(), mzMax=double(), stringsAsFactors=FALSE)
-  expected_FIR[1,] <- list(rtMin=10.999586, rtMax=25.999586, mzMin=3, mzMax=4)
+  expected_FIR[1,] <- list(rtMin=3340.999586, rtMax=3355.999586, mzMin=3, mzMax=4)
 
   # run RT correction
   resultCorrected <- evaluate_promise(retentionTimeCorrection(annotation, rtCorrectionReference=NULL, method='constant', params=list(polynomialOrder=1), robust=TRUE, diagnostic=FALSE))
@@ -226,13 +236,13 @@ test_that('rt correction referenceTable has NA and targetFeatTable has NA', {
 
   # expected ROI/uROI: ID-1 excluded (NA), only ID-2 used as reference.
   # Drift = mean(peakTable$rt_dev_sec[ID-2]) = 16.361353.
-  # cpd1 preserved (uROI row unchanged, FIR unchanged); cpd2: uROI$rt = 16 + 16.361353.
+  # cpd1 preserved (uROI row unchanged, FIR unchanged); cpd2: uROI$rt = 3380 + 16.361353.
   expected_uROI     <- data.frame(rtMin=double(), rt=double(), rtMax=double(), mzMin=double(), mz=double(), mzMax=double(), stringsAsFactors=FALSE)
-  expected_uROI[1,] <- list(rtMin=9., rt=10., rtMax=11., mzMin=12, mz=13, mzMax=14)
-  expected_uROI[2,] <- list(rtMin=24.861353, rt=32.361353, rtMax=39.861353, mzMin=18, mz=19, mzMax=20)
+  expected_uROI[1,] <- list(rtMin=3330., rt=3340., rtMax=3350., mzMin=12, mz=13, mzMax=14)
+  expected_uROI[2,] <- list(rtMin=3388.861353, rt=3396.361353, rtMax=3403.861353, mzMin=18, mz=19, mzMax=20)
   expected_FIR     <- data.frame(rtMin=double(), rtMax=double(), mzMin=double(), mzMax=double(), stringsAsFactors=FALSE)
   expected_FIR[1,] <- list(rtMin=1., rtMax=2., mzMin=3, mzMax=4)
-  expected_FIR[2,] <- list(rtMin=24.861353, rtMax=39.861353, mzMin=7, mzMax=8)
+  expected_FIR[2,] <- list(rtMin=3388.861353, rtMax=3403.861353, mzMin=7, mzMax=8)
 
   # expected warnings
   expected_warn <- c('The following references could not be integrated previously and will be excluded: ID-1',
@@ -249,6 +259,43 @@ test_that('rt correction referenceTable has NA and targetFeatTable has NA', {
 
   # check no plot (only 'annotation' in return)
   expect_equal(length(resultCorrected$result), 1)
+})
+
+test_that('rt correction clamps to ROI, no overlap with ROI is not applied', {
+  # corrected windows are clamped to ROI (the cache / extraction envelope);
+  # a corrected window fully outside ROI is not applied (warning)
+
+  # input: cpd 1 corrected window crosses ROI rtMax (3390), cpd 2 corrected
+  # window starts after ROI rtMax (3440)
+  annotation <- filledAnnotation
+  annotation@uROI[1, c('rtMin', 'rt', 'rtMax')] <- c(3375., 3385., 3390.)
+  annotation@uROI[2, c('rtMin', 'rt', 'rtMax')] <- c(3430., 3440., 3440.)
+  annotation <- alignMeasuredRt(annotation, annotation@uROI$rt)
+
+  # expected ROI/uROI (drift = +8.499586)
+  # cpd 1: 3385.999586 - 3400.999586 clamped to 3390; cpd 2 unchanged
+  expected_uROI     <- data.frame(rtMin=double(), rt=double(), rtMax=double(), mzMin=double(), mz=double(), mzMax=double(), stringsAsFactors=FALSE)
+  expected_uROI[1,] <- list(rtMin=3385.999586, rt=3393.499586, rtMax=3390., mzMin=12, mz=13, mzMax=14)
+  expected_uROI[2,] <- list(rtMin=3430., rt=3440., rtMax=3440., mzMin=18, mz=19, mzMax=20)
+  expected_FIR     <- data.frame(rtMin=double(), rtMax=double(), mzMin=double(), mzMax=double(), stringsAsFactors=FALSE)
+  expected_FIR[1,] <- list(rtMin=3385.999586, rtMax=3390., mzMin=3, mzMax=4)
+  expected_FIR[2,] <- list(rtMin=5., rtMax=6., mzMin=7, mzMax=8)
+
+  # expected warning
+  expected_warn <- 'The corrected retention time window does not overlap the ROI and will not be applied for the following compounds: ID-2'
+
+  # run RT correction
+  resultCorrected <- evaluate_promise(retentionTimeCorrection(annotation, rtCorrectionReference=c('ID-1'), method='constant', params=list(polynomialOrder=1), robust=TRUE, diagnostic=TRUE))
+
+  # check results (output, warnings and messages)
+  expect_equal(resultCorrected$result$annotation@uROI, expected_uROI, tolerance=1e-5)
+  expect_equal(resultCorrected$result$annotation@FIR,  expected_FIR, tolerance=1e-5)
+  expect_equal(resultCorrected$warnings, expected_warn)
+  # windows stay within ROI
+  expect_true(all(resultCorrected$result$annotation@uROI$rtMin >= annotation@ROI$rtMin))
+  expect_true(all(resultCorrected$result$annotation@uROI$rtMax <= annotation@ROI$rtMax))
+  # the diagnostic plot still reports all corrected compounds
+  expect_equal(nrow(ggplot2::layer_data(resultCorrected$result$plot, 1)), 2)
 })
 
 test_that('rt correction raises errors', {

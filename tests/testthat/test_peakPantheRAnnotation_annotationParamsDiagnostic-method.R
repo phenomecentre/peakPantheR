@@ -109,25 +109,32 @@ test_that('Object not annotated is returned untouched, verbose', {
   expect_equal(result_diagnostic$messages, expected_message)
 })
 
-test_that('uROIExist (no change), useFIR (no change), verbose', {
+test_that('uROIExist (min/max found peaks, rt mz kept), useFIR (median found peaks), verbose', {
   # input
   input_annotation  <- filledAnnotation
   
   # expected
-  expected_message  <- c("uROI already exist, will not be changed\n", "FIR in use, will not be changed\n")
+  expected_annotation <- filledAnnotation
+  # uROI limits recalculated and clamped to ROI, rt and mz kept
+  expected_annotation@uROI[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3310., 3390., 522.194778, 522.205222)
+  expected_annotation@uROI[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3337.376664862891, 3440., 496.195038, 496.204962)
+  # FIR recalculated and clamped to ROI (cpd 2 is filled in sample 3, not used)
+  expected_annotation@FIR[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3326.1063495851854, 3390., 522.194778, 522.205222)
+  expected_annotation@FIR[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3355.200260744381, 3440., 496.197525103515625, 496.202487103515625)
+  expected_message  <- c("uROI will be set as mimimum/maximum of found peaks (+/-5% of ROI in retention time)\n", "FIR will be calculated as the median of found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"\n")
   
   # results
   result_diagnostic <- evaluate_promise(annotationParamsDiagnostic(input_annotation, verbose=TRUE))
   
   # check results
-  expect_equal(result_diagnostic$result, input_annotation)
+  expect_equal(result_diagnostic$result, expected_annotation)
   
   # check messages
   expect_equal(length(result_diagnostic$messages), 2)
   expect_equal(result_diagnostic$messages, expected_message)
 })
 
-test_that('no uROIExist (min/max found peaks), useFIR (no change), verbose', {
+test_that('no uROIExist (min/max found peaks), useFIR (median found peaks), verbose', {
   # uROIExist set to FALSE, so uROI will be set with min/max found peak (rt +/-5% ROI width), uROI rt mz set to ROI rt mz, uROIExist set to TRUE
   
   # input
@@ -137,9 +144,13 @@ test_that('no uROIExist (min/max found peaks), useFIR (no change), verbose', {
   # expected
   expected_annotation         <- filledAnnotation
   expected_annotation@uROI[ ,c('rt','mz')]                        <- filledAnnotation@ROI[,c('rt','mz')]
-  expected_annotation@uROI[1,c('rtMin','rtMax','mzMin','mzMax')]  <- c(3305.758929658607, 3411.4362838927614, 522.194778, 522.205222)
-  expected_annotation@uROI[2,c('rtMin','rtMax','mzMin','mzMax')]  <- c(3337.376664862891, 3462.4490330927388, 496.195038, 496.204962)
-  expected_message            <- c("uROI will be set as mimimum/maximum of found peaks (+/-5% of ROI in retention time)\n", "FIR in use, will not be changed\n")
+  # uROI is clamped to ROI (the cache / extraction envelope): cpd 1 rtMin and rtMax, cpd 2 rtMax fall outside and are set to the ROI edge
+  expected_annotation@uROI[1,c('rtMin','rtMax','mzMin','mzMax')]  <- c(3310., 3390., 522.194778, 522.205222)
+  expected_annotation@uROI[2,c('rtMin','rtMax','mzMin','mzMax')]  <- c(3337.376664862891, 3440., 496.195038, 496.204962)
+  # FIR recalculated and clamped to ROI (cpd 2 is filled in sample 3, not used)
+  expected_annotation@FIR[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3326.1063495851854, 3390., 522.194778, 522.205222)
+  expected_annotation@FIR[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3355.200260744381, 3440., 496.197525103515625, 496.202487103515625)
+  expected_message            <- c("uROI will be set as mimimum/maximum of found peaks (+/-5% of ROI in retention time)\n", "FIR will be calculated as the median of found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"\n")
   
   # results
   result_diagnostic <- evaluate_promise(annotationParamsDiagnostic(input_annotation, verbose=TRUE))
@@ -152,7 +163,7 @@ test_that('no uROIExist (min/max found peaks), useFIR (no change), verbose', {
   expect_equal(result_diagnostic$messages, expected_message)
 })
 
-test_that('uROIExist (no change), no useFIR (median found peaks), verbose', {
+test_that('uROIExist (min/max found peaks, rt mz kept), no useFIR (median found peaks), verbose', {
   # useFIR set to FALSE, so FIR will be calculated as median
   
   # input
@@ -161,10 +172,14 @@ test_that('uROIExist (no change), no useFIR (median found peaks), verbose', {
   
   # expected
   expected_annotation         <- filledAnnotation
-  expected_annotation@FIR[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3326.1063495851854, 3407.2726475892355, 522.194778, 522.205222)
-  expected_annotation@FIR[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3365.0238566258713, 3453.4049569205681, 496.195038, 496.204962)
+  # uROI limits recalculated and clamped to ROI, rt and mz kept
+  expected_annotation@uROI[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3310., 3390., 522.194778, 522.205222)
+  expected_annotation@uROI[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3337.376664862891, 3440., 496.195038, 496.204962)
+  # FIR is clamped to ROI (the cache / extraction envelope): both median rtMax fall outside and are set to the ROI rtMax
+  expected_annotation@FIR[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3326.1063495851854, 3390., 522.194778, 522.205222)
+  expected_annotation@FIR[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3355.200260744381, 3440., 496.197525103515625, 496.202487103515625)
   expected_annotation@useFIR  <- FALSE
-  expected_message            <- c("uROI already exist, will not be changed\n", "FIR will be calculated as the median of found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"\n")
+  expected_message            <- c("uROI will be set as mimimum/maximum of found peaks (+/-5% of ROI in retention time)\n", "FIR will be calculated as the median of found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"\n")
   
   # results
   result_diagnostic <- evaluate_promise(annotationParamsDiagnostic(input_annotation, verbose=TRUE))
@@ -177,13 +192,15 @@ test_that('uROIExist (no change), no useFIR (median found peaks), verbose', {
   expect_equal(result_diagnostic$messages, expected_message)
 })
 
-test_that('no peaks found for cpd 2, uROIExist (no change), no useFIR (median and replacement from uROI), verbose and no verbose', {
-  # useFIR set to FALSE, so FIR will be calculated as median, no peaks for cpd 2 so use uROI that are untouched (uROIExist)
+test_that('no peaks found for cpd 2, uROIExist (replacement from ROI), no useFIR (median and replacement from uROI), verbose and no verbose', {
+  # useFIR set to FALSE, so FIR will be calculated as median, no peaks for cpd 2 so use uROI that are reset to ROI limits
   # add NAs to cpd 1 to check na.rm=TRUE
   
   # input
   input_annotation          <- filledAnnotation
   input_annotation@useFIR   <- FALSE
+  # uROI of cpd 2 inside ROI (uROI is the replacement when no peaks are found)
+  input_annotation@uROI[2,c('rtMin','rt','rtMax','mzMin','mz','mzMax')] <- c(3290., 3385.577, 3430., 496.196, 496.2, 496.204)
   # no data found for cpd 2
   input_annotation@peakTables[[1]][2,c('rtMin', 'rtMax', 'mzMin', 'mzMax')] <- c(as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA))
   input_annotation@peakTables[[2]][2,c('rtMin', 'rtMax', 'mzMin', 'mzMax')] <- c(as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA))
@@ -194,10 +211,15 @@ test_that('no peaks found for cpd 2, uROIExist (no change), no useFIR (median an
   # expected
   expected_annotation             <- filledAnnotation
   expected_annotation@peakTables  <- input_annotation@peakTables
-  expected_annotation@FIR[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3321.8107595571564, 3396.4230856777858, 522.194778, 522.205222)
-  expected_annotation@FIR[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(15., 17., 18., 20.)
+  expected_annotation@uROI        <- input_annotation@uROI
+  # uROI limits recalculated and clamped to ROI, rt and mz kept
+  expected_annotation@uROI[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3310., 3390., 522.194778, 522.205222)
+  expected_annotation@uROI[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3280., 3440., 496.195038, 496.204962)
+  # FIR is clamped to ROI (the cache / extraction envelope): cpd 1 median rtMax falls outside and is set to the ROI rtMax
+  expected_annotation@FIR[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3321.8107595571564, 3390., 522.194778, 522.205222)
+  expected_annotation@FIR[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3280., 3440., 496.195038, 496.204962)
   expected_annotation@useFIR      <- FALSE
-  expected_message                <- c("uROI already exist, will not be changed\n", "FIR will be calculated as the median of found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"\n", "FIR median rtMin which are NA are replaced with uROI rtMin\n", "FIR median rtMax which are NA are replaced with uROI rtMax\n", "FIR median mzMin which are NA are replaced uROI mzMin\n", "FIR median mzMax which are NA are replaced uROI mzMax\n")
+  expected_message                <- c("uROI will be set as mimimum/maximum of found peaks (+/-5% of ROI in retention time)\n", "uROI min rtMin which are NA are replaced with ROI rtMin\n", "uROI max rtMax which are NA are replaced with ROI rtMax\n", "uROI min mzMin which are NA are replaced ROI mzMin\n", "uROI max mzMax which are NA are replaced ROI mzMax\n", "FIR will be calculated as the median of found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"\n", "FIR median rtMin which are NA are replaced with uROI rtMin\n", "FIR median rtMax which are NA are replaced with uROI rtMax\n", "FIR median mzMin which are NA are replaced uROI mzMin\n", "FIR median mzMax which are NA are replaced uROI mzMax\n")
   
   # results
   result_diagnostic <- evaluate_promise(annotationParamsDiagnostic(input_annotation, verbose=TRUE))
@@ -206,7 +228,7 @@ test_that('no peaks found for cpd 2, uROIExist (no change), no useFIR (median an
   expect_equal(result_diagnostic$result, expected_annotation)
   
   # check messages
-  expect_equal(length(result_diagnostic$messages), 6)
+  expect_equal(length(result_diagnostic$messages), 10)
   expect_equal(result_diagnostic$messages, expected_message)
   
   
@@ -215,7 +237,7 @@ test_that('no peaks found for cpd 2, uROIExist (no change), no useFIR (median an
   expect_equal(length(result_diagnostic2$messages), 0)
 })
 
-test_that('no peaks found for cpd 2, no uROIExist (min/max and replacement from ROI), useFIR (no change) verbose and no verbose', {
+test_that('no peaks found for cpd 2, no uROIExist (min/max and replacement from ROI), useFIR (median found peaks) verbose and no verbose', {
   # uROIExist set to FALSE, so uROI will be calculated as min/max of peaks found, no peaks for cpd 2 so use ROI
   # add NAs to cpd 1 to check na.rm=TRUE
   
@@ -233,10 +255,14 @@ test_that('no peaks found for cpd 2, no uROIExist (min/max and replacement from 
   # expected
   expected_annotation             <- filledAnnotation
   expected_annotation@peakTables  <- input_annotation@peakTables
-  expected_annotation@uROI[1,c('rtMin','rt','rtMax','mzMin','mz','mzMax')] <- c(3322.10635, 3344.888, 3411.27265, 522.194778, 522.2, 522.205222)
+  # uROI is clamped to ROI (the cache / extraction envelope): cpd 1 rtMax falls outside and is set to the ROI rtMax
+  expected_annotation@uROI[1,c('rtMin','rt','rtMax','mzMin','mz','mzMax')] <- c(3322.10635, 3344.888, 3390., 522.194778, 522.2, 522.205222)
   expected_annotation@uROI[2,c('rtMin','rt','rtMax','mzMin','mz','mzMax')] <- c(3280., 3385.577, 3440., 496.195038, 496.2, 496.204962)
   expected_annotation@uROIExist   <- TRUE
-  expected_message                <- c("uROI will be set as mimimum/maximum of found peaks (+/-5% of ROI in retention time)\n", "uROI min rtMin which are NA are replaced with ROI rtMin\n", "uROI max rtMax which are NA are replaced with ROI rtMax\n", "uROI min mzMin which are NA are replaced ROI mzMin\n", "uROI max mzMax which are NA are replaced ROI mzMax\n", "FIR in use, will not be changed\n")
+  # FIR recalculated and clamped to ROI (cpd 2 is filled in sample 3, not used)
+  expected_annotation@FIR[1,c('rtMin','rtMax','mzMin','mzMax')] <- c(3329.98446952044535, 3390., 522.194778, 522.205222)
+  expected_annotation@FIR[2,c('rtMin','rtMax','mzMin','mzMax')] <- c(3280., 3440., 496.195038, 496.204962)
+  expected_message                <- c("uROI will be set as mimimum/maximum of found peaks (+/-5% of ROI in retention time)\n", "uROI min rtMin which are NA are replaced with ROI rtMin\n", "uROI max rtMax which are NA are replaced with ROI rtMax\n", "uROI min mzMin which are NA are replaced ROI mzMin\n", "uROI max mzMax which are NA are replaced ROI mzMax\n", "FIR will be calculated as the median of found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"\n", "FIR median rtMin which are NA are replaced with uROI rtMin\n", "FIR median rtMax which are NA are replaced with uROI rtMax\n", "FIR median mzMin which are NA are replaced uROI mzMin\n", "FIR median mzMax which are NA are replaced uROI mzMax\n")
   
   # results
   result_diagnostic <- evaluate_promise(annotationParamsDiagnostic(input_annotation, verbose=TRUE))
@@ -245,7 +271,7 @@ test_that('no peaks found for cpd 2, no uROIExist (min/max and replacement from 
   expect_equal(result_diagnostic$result, expected_annotation)
   
   # check messages
-  expect_equal(length(result_diagnostic$messages), 6)
+  expect_equal(length(result_diagnostic$messages), 10)
   expect_equal(result_diagnostic$messages, expected_message)
   
   

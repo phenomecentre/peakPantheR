@@ -20,11 +20,12 @@ annotation results
 \description{
 Set updated ROI (uROI) and Fallback Integration Regions (FIR)
 based on the annotation results. If the object is not annotated, it is
-returned untouched. ROI is not modified. If uROI exist they are left
-untouched, otherwise they are set as the minimum and maximum found peaks
-limits (+/-5\% of ROI in retention time). If FIR are used they are left
-untouched, otherwise they are set as the median of the found limits (rtMin,
-rtMax, mzMin, mzMax).
+returned untouched. ROI is not modified. uROI are set as the
+minimum and maximum found peaks limits (+/-5\% of ROI in retention time),
+replacing any previous uROI limits; the expected rt and mz of existing uROI
+are kept. FIR are set as the median of the found limits (rtMin, rtMax, mzMin,
+mzMax), replacing any previous FIR. Samples filled with FIR are ignored. For
+compounds without found peaks, uROI and FIR are set to the ROI limits.
 }
 \examples{
 if(requireNamespace('faahKO')){

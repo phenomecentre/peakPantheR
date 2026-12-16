@@ -1,14 +1,11 @@
 context('peakPantheR_parallelAnnotation()')
-
 skip_if_not_installed('faahKO',  minimum_version = '1.18.0')
 library(faahKO)
-
 if (.Platform$OS.type == 'windows') {
     BPPARAM_parallel <- BiocParallel::SnowParam(workers = 1)
 } else {
     BPPARAM_parallel <- BiocParallel::MulticoreParam(workers = 1)
 }
-
 ## Input and expected data
 # 3 files
 input_spectraPaths          <- c(system.file('cdf/KO/ko15.CDF', package = "faahKO"),
@@ -18,7 +15,6 @@ input_spectraPaths          <- c(system.file('cdf/KO/ko15.CDF', package = "faahK
 input_missingSpectraPaths   <- c(system.file('cdf/KO/ko15.CDF', package = "faahKO"),
                                  "aaa/bbb.cdf",
                                  system.file('cdf/KO/ko18.CDF', package = "faahKO"))
-
 # 4 features
 input_targetFeatTable     	<- data.frame(matrix(vector(), 4, 8, dimnames=list(c(), c("cpdID", "cpdName", "rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax"))),stringsAsFactors=FALSE)
 input_targetFeatTable[1,] 	<- c("ID-1", "Cpd 1", 3310., 3344.888, 3390., 522.194778, 522.2, 522.205222)
@@ -26,7 +22,6 @@ input_targetFeatTable[2,] 	<- c("ID-2", "Cpd 2", 3280., 3385.577, 3440., 496.195
 input_targetFeatTable[3,] 	<- c("ID-3", "Cpd 3", 3420., 3454.435, 3495., 464.195358, 464.2, 464.204642)
 input_targetFeatTable[4,] 	<- c("ID-4", "Cpd 4", 3670., 3701.697, 3745., 536.194638, 536.2, 536.205362)
 input_targetFeatTable[,c(3:8)] <- sapply(input_targetFeatTable[,c(3:8)], as.numeric)
-
 # FIR
 input_FIR     	            <- data.frame(matrix(vector(), 4, 4, dimnames=list(c(), c("rtMin", "rtMax", "mzMin", "mzMax"))),stringsAsFactors=FALSE)
 input_FIR[1,] 	            <- c(3336.542, 3390.272, 522.1995, 522.2005)
@@ -34,7 +29,6 @@ input_FIR[2,] 	            <- c(3378.274, 3426.266, 496.1995, 496.2005)
 input_FIR[3,] 	            <- c(3444.524, 3478.431, 464.1995, 464.2005)
 input_FIR[4,] 	            <- c(3689.7,   3738.213, 536.1995, 536.2005)
 input_FIR[,c(1:4)]          <- sapply(input_FIR[,c(1:4)], as.numeric)
-
 # uROI (ROI are deliberately wider than the target peak but still contain it;
 # uROI brings the fit window back onto the peak). ROI is the extraction
 # envelope in the new fit-vs-extract split, so we keep it moderately wide
@@ -47,14 +41,10 @@ input_badtargetFeatTable[1, c("rtMin", "rtMax", "mzMin", "mzMax")] <- c(3200, 35
 input_badtargetFeatTable[2, c("rtMin", "rtMax", "mzMin", "mzMax")] <- c(3200, 3500, 495, 497)
 input_badtargetFeatTable[3, c("rtMin", "rtMax", "mzMin", "mzMax")] <- c(3350, 3600, 463, 465)
 input_badtargetFeatTable[4, c("rtMin", "rtMax", "mzMin", "mzMax")] <- c(3550, 3850, 535, 537)
-
 # cpdMetadata
 input_cpdMetadata     <- data.frame(matrix(data=c('a','b','c','d',1,2,3,4), nrow=4, ncol=2, dimnames=list(c(),c('testcol1','testcol2')), byrow=FALSE), stringsAsFactors=FALSE)
-
 # spectraMetadata
 input_spectraMetadata <- data.frame(matrix(data=c('e','f','g',5,6,7), nrow=3, ncol=2, dimnames=list(c(),c('testcol1','testcol2')), byrow=FALSE), stringsAsFactors=FALSE)
-
-
 # Expected peakTables
 peakTable1     <- data.frame(matrix(vector(), 4, 16, dimnames=list(c(), c("found", "rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax", "peakArea", "peakAreaRaw", "maxIntMeasured", "maxIntPredicted", "is_filled", "ppm_error", "rt_dev_sec", "tailingFactor", "asymmetryFactor"))),stringsAsFactors=FALSE)
 peakTable1[1,] <- c(TRUE, 3309.7589296586070, 3346.8277590361445, 3385.4098874628098, 522.194778, 522.20001220703125, 522.205222, 26133726.6811244078,  26071378, 889280, 901015.80529226747, FALSE, 0.023376160866574614, 1.93975903614455092, 1.0153573486330891, 1.0268238825675249)
@@ -80,7 +70,6 @@ peakTable3[4,] <- c(TRUE, 3672.3110625980275, 3714.088, 3761.43921706666, 536.19
 peakTable3[,c(1,12)]       <- sapply(peakTable3[,c(1,12)], as.logical)
 peakTable3[,c(2:11,13:16)] <- sapply(peakTable3[,c(2:11,13:16)], as.numeric)
 expected_peakTables <- list(peakTable1, peakTable2, peakTable3)
-
 # Expected peakFit
 # 1
 cFit1.1         <- list(amplitude=162404.8057918259, center=3341.888, sigma=0.078786133031045896, gamma=0.0018336101984172684, fitStatus=2, curveModel="skewedGaussian")
@@ -109,7 +98,6 @@ cFit3.3         <- NA
 cFit3.4         <- list(amplitude=26628.505498512375, center=3708.088, sigma=0.064131129861254479, gamma=0.0015719426982490699, fitStatus=2, curveModel="skewedGaussian")
 class(cFit3.4)  <- 'peakPantheR_curveFit'
 expected_peakFit <- list(list(cFit1.1, cFit1.2, cFit1.3, cFit1.4), list(cFit2.1, cFit2.2, cFit2.3, cFit2.4), list(cFit3.1, cFit3.2, cFit3.3, cFit3.4))
-
 # Expected dataPoints (extracted at the narrow input_targetFeatTable bounds;
 # @dataPoints under the new extract-at-ROI split stays at these bounds when
 # ROI = uROI = input_targetFeatTable, i.e. the default-constructor case).
@@ -120,7 +108,6 @@ ROIDataPoints2    <- extractSignalRawData(tmp_raw_data2, rt=input_targetFeatTabl
 tmp_raw_data3  	  <- MSnbase::readMSData(input_spectraPaths[3], centroided=TRUE, mode='onDisk')
 ROIDataPoints3    <- extractSignalRawData(tmp_raw_data3, rt=input_targetFeatTable[,c('rtMin','rtMax')], mz=input_targetFeatTable[,c('mzMin','mzMax')], verbose=FALSE)
 expected_dataPoints <- list(ROIDataPoints1, ROIDataPoints2, ROIDataPoints3)
-
 # Expected dataPoints when ROI = input_badtargetFeatTable (extraction at the
 # moderately-wide bad ROI; used by the "uROI corrects ROI" tests below).
 ROIDataPoints1_bad <- extractSignalRawData(tmp_raw_data1, rt=input_badtargetFeatTable[,c('rtMin','rtMax')], mz=input_badtargetFeatTable[,c('mzMin','mzMax')], verbose=FALSE)
@@ -128,13 +115,10 @@ ROIDataPoints3_bad <- extractSignalRawData(tmp_raw_data3, rt=input_badtargetFeat
 # Samples 1 and 3 are the surviving files in the input_missingSpectraPaths
 # tests; sample 2 is "aaa/bbb.cdf" and never reaches @dataPoints.
 expected_dataPoints_badROI <- list(ROIDataPoints1_bad, ROIDataPoints3_bad)
-
-
 # if ((.Platform$OS.type != "windows") || (.Machine$sizeof.pointer == 8)) {
 # test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose', {
 #   # Object fully initialised
 #   initAnnotation      <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_targetFeatTable, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
 #   # Expected annotation
 #   expected_annotation             <- initAnnotation
 #   expected_annotation@TIC         <- c(2410533091, 2524040155, 2332817115)
@@ -150,24 +134,19 @@ expected_dataPoints_badROI <- list(ROIDataPoints1_bad, ROIDataPoints3_bad)
 #   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
 #   # Expected message
 #   expected_message    <- c("Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n")
-
 #   # results (output, warnings and messages)
 #   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, ncores=0, getAcquTime=FALSE, verbose=FALSE))
-
 #   # Check results
 #   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-5)
 #   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
 #   # Check messages (centwave output)
 #   expect_equal(length(result_parallelAnnotation$messages), 3)
 #   expect_equal(result_parallelAnnotation$messages, expected_message)
 #   }) }
-
 # if ((.Platform$OS.type != "windows") || (.Machine$sizeof.pointer == 8)) {
 # test_that('3 files (1 missing), 4 compounds, no uROI, no FIR, no getAcquTime, no verbose', {
 #   # Object fully initialised
 #   initAnnotation      <- peakPantheRAnnotation(spectraPaths=input_missingSpectraPaths, targetFeatTable=input_targetFeatTable, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
 #   # Expected annotation
 #   expected_annotation             <- initAnnotation[c(1,3),]
 #   expected_annotation@TIC         <- c(2410533091, 2332817115)
@@ -183,24 +162,19 @@ expected_dataPoints_badROI <- list(ROIDataPoints1_bad, ROIDataPoints3_bad)
 #   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
 #   # Expected message
 #   expected_message    <- c("Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n")
-
 #   # results (output, warnings and messages)
 #   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, ncores=0, getAcquTime=FALSE, verbose=FALSE))
-
 #   # Check results
 #   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-6)
 #   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
 #   # Check messages (centwave output)
 #   expect_equal(length(result_parallelAnnotation$messages), 2)
 #   expect_equal(result_parallelAnnotation$messages, expected_message)
 #   }) }
-
 test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose, modify parameter with ... (cpd #3)', {
   # Cpd 3 is now found in 3rd file
   # Object fully initialised
   initAnnotation      <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_targetFeatTable, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
   # Modify fit of window #3
   tmp_params              <- list(init_params  = list(amplitude=1E5, center=3455., sigma=0.1, gamma=0),
                                   lower_bounds = list(amplitude=0,   center=3450., sigma=0,   gamma=-0.1),
@@ -230,7 +204,7 @@ test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose, mo
   expected_annotation@peakFit[[1]][[3]] <- tmp_curveFit1.3
   expected_annotation@peakFit[[2]][[3]] <- tmp_curveFit2.3
   expected_annotation@peakFit[[3]][[3]] <- tmp_curveFit3.3
-  expected_annotation@dataPoints  <- expected_dataPoints
+  dataPoints(expected_annotation) <- expected_dataPoints
   expected_annotation@isAnnotated <- TRUE
   # Expected failures
   tmp_status          <- NA
@@ -240,14 +214,11 @@ test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose, mo
   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
   # Expected message (Windows only, no message in Linux MulticoreParam)
   expected_message    <- "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\nPolarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\nPolarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n\n"
-
   # results (output, warnings and messages)
   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, BPPARAM=BPPARAM_parallel, getAcquTime=FALSE, verbose=FALSE, params=new_params))
-
   # Check results
   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-5)
   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
   # Check messages (centwave output)
   if (.Platform$OS.type == 'windows') {
     expect_equal(length(result_parallelAnnotation$messages), 1)
@@ -256,7 +227,6 @@ test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose, mo
     expect_equal(length(result_parallelAnnotation$messages), 0)
   }
 })
-
 test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose, peaks not found and not replaced (cpd #3)', {
   # Cpd #3 will not give results
   noMatch_ROI3        <- input_targetFeatTable
@@ -285,7 +255,7 @@ test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose, pe
   tmp_dataPoints[[1]][[3]]        <- data.frame(rt=numeric(), mz=numeric(), int=numeric())
   tmp_dataPoints[[2]][[3]]        <- data.frame(rt=numeric(), mz=numeric(), int=numeric())
   tmp_dataPoints[[3]][[3]]        <- data.frame(rt=numeric(), mz=numeric(), int=numeric())
-  expected_annotation@dataPoints  <- tmp_dataPoints
+  dataPoints(expected_annotation) <- tmp_dataPoints
   expected_annotation@isAnnotated <- TRUE
   # Expected failures
   tmp_status          <- NA
@@ -311,7 +281,6 @@ test_that('3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose, pe
     expect_equal(length(result_parallelAnnotation$messages), 0)
   }
 })
-
 test_that('3 files, 4 compounds, no uROI, FIR replace peaks not found (cpd #3), no getAcquTime, no verbose', {
   # Cpd #3 will not give results, FIR will replace
   noMatch_ROI3        <- input_targetFeatTable
@@ -341,7 +310,7 @@ test_that('3 files, 4 compounds, no uROI, FIR replace peaks not found (cpd #3), 
   tmp_dataPoints[[1]][[3]]        <- data.frame(rt=numeric(), mz=numeric(), int=numeric())
   tmp_dataPoints[[2]][[3]]        <- data.frame(rt=numeric(), mz=numeric(), int=numeric())
   tmp_dataPoints[[3]][[3]]        <- data.frame(rt=numeric(), mz=numeric(), int=numeric())
-  expected_annotation@dataPoints  <- tmp_dataPoints
+  dataPoints(expected_annotation) <- tmp_dataPoints
   expected_annotation@isAnnotated <- TRUE
   # Expected failures
   tmp_status          <- NA
@@ -367,12 +336,10 @@ test_that('3 files, 4 compounds, no uROI, FIR replace peaks not found (cpd #3), 
     expect_equal(length(result_parallelAnnotation$messages), 0)
   }
 })
-
 # if ((.Platform$OS.type != "windows") || (.Machine$sizeof.pointer == 8)) {
 # test_that('3 files, 4 compounds, uROI, no FIR, no fitGauss, no getAcquTime, no verbose', {
 #   # Object fully initialised
 #   initAnnotation      <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_badtargetFeatTable, uROIExist=TRUE, useUROI=TRUE, uROI=input_uROI, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
 #   # Expected annotation
 #   expected_annotation             <- initAnnotation
 #   expected_annotation@TIC         <- c(2410533091, 2524040155, 2332817115)
@@ -388,19 +355,15 @@ test_that('3 files, 4 compounds, no uROI, FIR replace peaks not found (cpd #3), 
 #   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
 #   # Expected message
 #   expected_message    <- c("Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n")
-
 #   # results (output, warnings and messages)
 #   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, ncores=0, getAcquTime=FALSE, verbose=FALSE))
-
 #   # Check results
 #   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-5)
 #   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
 #   # Check messages (centwave output)
 #   expect_equal(length(result_parallelAnnotation$messages), 3)
 #   expect_equal(result_parallelAnnotation$messages, expected_message)
 #   }) }
-
 test_that('serial: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks not found (cpd #3), getAcquTime, verbose', {
   # sample 2 is missing
   # Cpd #3 will not give results
@@ -409,9 +372,10 @@ test_that('serial: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks no
   
   # Object fully initialised
   initAnnotation      <- peakPantheRAnnotation(spectraPaths=input_missingSpectraPaths, targetFeatTable=input_badtargetFeatTable, uROIExist=TRUE, useUROI=TRUE, uROI=noMatch_uROI3, useFIR=TRUE, FIR=input_FIR, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
   # Expected annotation
   expected_annotation             <- initAnnotation[c(1,3),]
+  # uROI of cpd #3 is not contained in ROI: ROI becomes that uROI
+  expected_annotation@ROI[3,]     <- noMatch_uROI3[3,]
   expected_annotation@TIC         <- c(2410533091, 2332817115)
   tmp_peakTables                        <- expected_peakTables[c(1,3)]
   tmp_peakTables[[1]][3,c(2:11,13:16)]  <- c(3444.524, 3454.435, 3478.431, 464.1995, 464.20001220703125, 464.2005, 8939889, 8939889, 380736, as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA))
@@ -428,7 +392,10 @@ test_that('serial: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks no
   # @uROI: cpd #3's uROI has a shifted mz so the fit fails, but the
   # extraction still returns the ROI-wide EIC for cpd #3.
   tmp_dataPoints                  <- expected_dataPoints_badROI
-  expected_annotation@dataPoints  <- tmp_dataPoints
+  # no data point in the new ROI of cpd #3 (shifted mz)
+  tmp_dataPoints[[1]][[3]]        <- tmp_dataPoints[[1]][[3]][0,]
+  tmp_dataPoints[[2]][[3]]        <- tmp_dataPoints[[2]][[3]][0,]
+  dataPoints(expected_annotation) <- tmp_dataPoints
   expected_annotation@isAnnotated <- TRUE
   # Expected failures
   tmp_status          <- 'Error file does not exist: aaa/bbb.cdf'
@@ -439,20 +406,16 @@ test_that('serial: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks no
   # Expected message. FIR is now served from the wider @ROI extraction
   # ("FIR data reused from ROI ...") instead of a separate disk read
   # ("Reading data from 1 windows").
-  expected_message    <- c("Processing 4 compounds in 3 samples:\n", "  uROI:\tTRUE\n", "  FIR:\tTRUE\n", "----- ko15 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Fit of ROI #3 is unsuccessful (try err)\n", "FIR data reused from ROI for 1/1 windows\n", "1 features to integrate with FIR\n", "Error file does not exist: aaa/bbb.cdf\n", "----- ko18 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #2\n", "Fit of ROI #3 is unsuccessful (try err)\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #4\n", "FIR data reused from ROI for 1/1 windows\n", "1 features to integrate with FIR\n", "----------------\n", "1 file(s) failed to process:\n         file                                  error\n1 aaa/bbb.cdf Error file does not exist: aaa/bbb.cdf\n", "Annotation object cannot be reordered by sample acquisition date\n", "----------------\n", "  1 failure(s)\n")
-
+  expected_message    <- c("  uROI is not contained in ROI for 1 compound(s): ROI set to uROI, data will be read from disk\n", "Processing 4 compounds in 3 samples:\n", "  uROI:\tTRUE\n", "  FIR:\tTRUE\n", "----- ko15 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Fit of ROI #3 is unsuccessful (try err)\n", "Reading data from 1 windows\n", "1 features to integrate with FIR\n", "Error file does not exist: aaa/bbb.cdf\n", "----- ko18 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #2\n", "Fit of ROI #3 is unsuccessful (try err)\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #4\n", "Reading data from 1 windows\n", "1 features to integrate with FIR\n", "----------------\n", "1 file(s) failed to process:\n         file                                  error\n1 aaa/bbb.cdf Error file does not exist: aaa/bbb.cdf\n", "Annotation object cannot be reordered by sample acquisition date\n", "----------------\n", "  1 failure(s)\n")
   # results (output, warnings and messages)
   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, nCores=1, getAcquTime=TRUE, verbose=TRUE))
-
   # Check results
   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-6)
   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
   # Check messages (no timing)
-  expect_equal(length(result_parallelAnnotation$messages), 38)
-  expect_equal(result_parallelAnnotation$messages[c(1:7,9,10,13,14,17:21,23:26,29,30,33,34,35,36,38)], expected_message)
+  expect_equal(length(result_parallelAnnotation$messages), 41)
+  expect_equal(result_parallelAnnotation$messages[c(1:8,10,11,14,16,19:23,25:28,31,33,36:39,41)], expected_message)
 })
-
 test_that('parallel: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks not found (cpd #3), getAcquTime, verbose', {
   # sample 2 is missing
   # Cpd #3 will not give results
@@ -464,6 +427,8 @@ test_that('parallel: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks 
   
   # Expected annotation
   expected_annotation             <- initAnnotation[c(1,3),]
+  # uROI of cpd #3 is not contained in ROI: ROI becomes that uROI
+  expected_annotation@ROI[3,]     <- noMatch_uROI3[3,]
   expected_annotation@TIC         <- c(2410533091, 2332817115)
   tmp_peakTables                        <- expected_peakTables[c(1,3)]
   tmp_peakTables[[1]][3,c(2:11,13:16)]  <- c(3444.524, 3454.435, 3478.431, 464.1995, 464.20001220703125, 464.2005, 8939889, 8939889, 380736, as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA))
@@ -477,7 +442,10 @@ test_that('parallel: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks 
   tmp_peakFit[[2]][[3]]           <- NA
   expected_annotation@peakFit     <- tmp_peakFit
   tmp_dataPoints                  <- expected_dataPoints_badROI
-  expected_annotation@dataPoints  <- tmp_dataPoints
+  # no data point in the new ROI of cpd #3 (shifted mz)
+  tmp_dataPoints[[1]][[3]]        <- tmp_dataPoints[[1]][[3]][0,]
+  tmp_dataPoints[[2]][[3]]        <- tmp_dataPoints[[2]][[3]][0,]
+  dataPoints(expected_annotation) <- tmp_dataPoints
   expected_annotation@isAnnotated <- TRUE
   # Expected failures
   tmp_status          <- 'Error file does not exist: aaa/bbb.cdf'
@@ -486,26 +454,23 @@ test_that('parallel: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks 
   names(tmp_failures) <- NULL
   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
   # Expected message
-  expected_message    <- c("Processing 4 compounds in 3 samples:\n", "  uROI:\tTRUE\n", "  FIR:\tTRUE\n",
+  expected_message    <- c("  uROI is not contained in ROI for 1 compound(s): ROI set to uROI, data will be read from disk\n", "Processing 4 compounds in 3 samples:\n", "  uROI:\tTRUE\n", "  FIR:\tTRUE\n",
                            "----------------\n" , "1 file(s) failed to process:\n         file                                  error\n1 aaa/bbb.cdf Error file does not exist: aaa/bbb.cdf\n", "Annotation object cannot be reordered by sample acquisition date\n", "----------------\n", "  1 failure(s)\n")
-
   # results (output, warnings and messages)
   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation,BPPARAM=BPPARAM_parallel, getAcquTime=TRUE, verbose=TRUE))
-
   # Check results
   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-6)
   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
   
   # Check messages (no timing) (Windows is more verbose)
   if (.Platform$OS.type == 'windows') {
-    expect_equal(length(result_parallelAnnotation$messages), 10)
-    expect_equal(result_parallelAnnotation$messages[c(1:3, 5:8, 10)], expected_message)
+    expect_equal(length(result_parallelAnnotation$messages), 11)
+    expect_equal(result_parallelAnnotation$messages[c(1:4, 6:9, 11)], expected_message)
   } else {
-    expect_equal(length(result_parallelAnnotation$messages), 9)
-    expect_equal(result_parallelAnnotation$messages[c(1:7, 9)], expected_message)
+    expect_equal(length(result_parallelAnnotation$messages), 10)
+    expect_equal(result_parallelAnnotation$messages[c(1:8, 10)], expected_message)
   }
 })
-
 test_that('serial and parallel give the same result: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks not found (cpd #3), getAcquTime, verbose', {
   # sample 2 is missing
   # Cpd #3 will not give results
@@ -514,16 +479,12 @@ test_that('serial and parallel give the same result: 3 files, (1 missing), 4 com
   
   # Object fully initialised
   initAnnotation  <- peakPantheRAnnotation(spectraPaths=input_missingSpectraPaths, targetFeatTable=input_badtargetFeatTable, uROIExist=TRUE, useUROI=TRUE, uROI=noMatch_uROI3, useFIR=TRUE, FIR=input_FIR, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
   # results
   result_serial   <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, nCores=1, getAcquTime=TRUE, verbose=TRUE))
-
   result_parallel <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, BPPARAM=BPPARAM_parallel, getAcquTime=TRUE, verbose=TRUE))
-
   # Check results
   expect_equal(result_serial$result, result_parallel$result, tolerance=1e-6)
 })
-
 test_that('already annotated message in verbose', {
   # use "serial: 3 files, (1 missing), 4 compounds, uROI, FIR replace peaks not found (cpd #3), getAcquTime, verbose"
   
@@ -538,6 +499,8 @@ test_that('already annotated message in verbose', {
   
   # Expected annotation
   expected_annotation             <- initAnnotation[c(1,3),]
+  # uROI of cpd #3 is not contained in ROI: ROI becomes that uROI
+  expected_annotation@ROI[3,]     <- noMatch_uROI3[3,]
   expected_annotation@TIC         <- c(2410533091, 2332817115)
   tmp_peakTables                        <- expected_peakTables[c(1,3)]
   tmp_peakTables[[1]][3,c(2:11,13:16)]  <- c(3444.524, 3454.435, 3478.431, 464.1995, 464.20001220703125, 464.2005, 8939889, 8939889, 380736, as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA), as.numeric(NA))
@@ -551,7 +514,10 @@ test_that('already annotated message in verbose', {
   tmp_peakFit[[2]][[3]]           <- NA
   expected_annotation@peakFit     <- tmp_peakFit
   tmp_dataPoints                  <- expected_dataPoints_badROI
-  expected_annotation@dataPoints  <- tmp_dataPoints
+  # no data point in the new ROI of cpd #3 (shifted mz)
+  tmp_dataPoints[[1]][[3]]        <- tmp_dataPoints[[1]][[3]][0,]
+  tmp_dataPoints[[2]][[3]]        <- tmp_dataPoints[[2]][[3]][0,]
+  dataPoints(expected_annotation) <- tmp_dataPoints
   expected_annotation@isAnnotated <- TRUE
   # Expected failures
   tmp_status          <- 'Error file does not exist: aaa/bbb.cdf'
@@ -561,40 +527,32 @@ test_that('already annotated message in verbose', {
   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
   # Expected message. FIR is now served from the wider @ROI extraction
   # ("FIR data reused from ROI ...") instead of a separate disk read.
-  expected_message    <- c("!! Data was already annotated, results will be overwritten !!\n", "Processing 4 compounds in 3 samples:\n", "  uROI:\tTRUE\n", "  FIR:\tTRUE\n", "----- ko15 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Fit of ROI #3 is unsuccessful (try err)\n", "FIR data reused from ROI for 1/1 windows\n", "1 features to integrate with FIR\n", "Error file does not exist: aaa/bbb.cdf\n", "----- ko18 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #2\n", "Fit of ROI #3 is unsuccessful (try err)\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #4\n", "FIR data reused from ROI for 1/1 windows\n", "1 features to integrate with FIR\n", "----------------\n", "1 file(s) failed to process:\n         file                                  error\n1 aaa/bbb.cdf Error file does not exist: aaa/bbb.cdf\n", "Annotation object cannot be reordered by sample acquisition date\n", "----------------\n", "  1 failure(s)\n")
-
+  expected_message    <- c("  uROI is not contained in ROI for 1 compound(s): ROI set to uROI, data will be read from disk\n", "!! Data was already annotated, results will be overwritten !!\n", "Processing 4 compounds in 3 samples:\n", "  uROI:\tTRUE\n", "  FIR:\tTRUE\n", "----- ko15 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Fit of ROI #3 is unsuccessful (try err)\n", "Reading data from 1 windows\n", "1 features to integrate with FIR\n", "Error file does not exist: aaa/bbb.cdf\n", "----- ko18 -----\n", "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\n", "Check input, mzMLPath must be a .mzML\n", "Reading data from 4 windows\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #1\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #2\n", "Fit of ROI #3 is unsuccessful (try err)\n", "Warning: rtMin/rtMax outside of ROI; datapoints cannot be used for mzMin/mzMax calculation, approximate mz and returning ROI$mzMin and ROI$mzMax for ROI #4\n", "Reading data from 1 windows\n", "1 features to integrate with FIR\n", "----------------\n", "1 file(s) failed to process:\n         file                                  error\n1 aaa/bbb.cdf Error file does not exist: aaa/bbb.cdf\n", "Annotation object cannot be reordered by sample acquisition date\n", "----------------\n", "  1 failure(s)\n")
   # results (output, warnings and messages)
   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, nCores = 1, getAcquTime=TRUE, verbose=TRUE))
-
     # Check results
   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-6)
   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
   # Check messages (no timing)
-  expect_equal(length(result_parallelAnnotation$messages), 39)
-  expect_equal(result_parallelAnnotation$messages[c(1:8,10,11,14,15,18:22,24:27,30,31,34,35,36,37,39)], expected_message)
+  expect_equal(length(result_parallelAnnotation$messages), 42)
+  expect_equal(result_parallelAnnotation$messages[c(1:9,11,12,15,17,20:24,26:29,32,34,37:40,42)], expected_message)
 })
-
 test_that('catch file that doesnt exist, catch error processing, no file left', {
   # Object fully initialised
   wrongPaths      <- c("aaa/bbb.cdf", system.file("extdata/test_fakemzML.mzML", package = "peakPantheR"))
   initAnnotation  <- peakPantheRAnnotation(spectraPaths=wrongPaths, targetFeatTable=input_targetFeatTable, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
   # Expected annotation
   expected_annotation             <- initAnnotation[c(FALSE, FALSE),]
   expected_annotation@isAnnotated <- FALSE
   # Expected message (have to remove Error file does not exist as it now returns a path)
   expected_message    <- c("Processing 4 compounds in 2 samples:\n", "  uROI:\tTRUE\n", "  FIR:\tFALSE\n", "----------------\n", "No file left in the object!\n", "Annotation object reordered by sample acquisition date\n", "----------------\n", "  2 failure(s)\n")
-
   # results (output, warnings and messages)
   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, BPPARAM=BPPARAM_parallel, getAcquTime=FALSE, verbose=TRUE))
-
   # Check results
   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-6)
   # cannot check the failure paths
   expect_equal(dim(result_parallelAnnotation$result$failures)[1], 2)
   expect_equal(dim(result_parallelAnnotation$result$failures)[2], 2)
-
   # Check messages (no timing) (Windows is more verbose)
   if (.Platform$OS.type == 'windows') {
     expect_equal(length(result_parallelAnnotation$messages), 11)
@@ -604,11 +562,9 @@ test_that('catch file that doesnt exist, catch error processing, no file left', 
     expect_equal(result_parallelAnnotation$messages[c(1:4, 6:8, 10)], expected_message)
   }
 })
-
 test_that('curveModel emgGaussian: 3 files, 4 compounds, no uROI, no FIR, no getAcquTime, no verbose', {
   # Object fully initialised
   initAnnotation      <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_targetFeatTable, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
   # Expected peakFit
   # 1
   cFit1.1emg         <- list(amplitude=22322950, center=3341.888, sigma=5, gamma=0.09934113, fitStatus=2, curveModel="emgGaussian")
@@ -637,7 +593,6 @@ test_that('curveModel emgGaussian: 3 files, 4 compounds, no uROI, no FIR, no get
   cFit3.4emg         <- list(amplitude=5751872, center=3708.088, sigma=5, gamma=0.06964929, fitStatus=2, curveModel="emgGaussian")
   class(cFit3.4emg)  <- 'peakPantheR_curveFit'
   expected_peakFit_emg <- list(list(cFit1.1emg, cFit1.2emg, cFit1.3emg, cFit1.4emg), list(cFit2.1emg, cFit2.2emg, cFit2.3emg, cFit2.4emg), list(cFit3.1emg, cFit3.2emg, cFit3.3emg, cFit3.4emg))
-
   # Expected peakTables
   peakTable1emg     <- data.frame(matrix(vector(), 4, 16, dimnames=list(c(), c("found", "rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax", "peakArea", "peakAreaRaw", "maxIntMeasured", "maxIntPredicted", "is_filled", "ppm_error", "rt_dev_sec", "tailingFactor", "asymmetryFactor"))),stringsAsFactors=FALSE)
   peakTable1emg[1,] <- c(TRUE, 3327.999, 3346.996, 3403.919, 522.1948, 522.2, 522.2052, 22261723, 25713232, 889280,  1057506.5, FALSE, 0.02337616, 2.108434, 1.653451, 2.064384)
@@ -663,13 +618,12 @@ test_that('curveModel emgGaussian: 3 files, 4 compounds, no uROI, no FIR, no get
   peakTable3emg[,c(1,12)]       <- sapply(peakTable3emg[,c(1,12)], as.logical)
   peakTable3emg[,c(2:11,13:16)] <- sapply(peakTable3emg[,c(2:11,13:16)], as.numeric)
   expected_peakTables_emg <- list(peakTable1emg, peakTable2emg, peakTable3emg)
-
   # Expected annotation
   expected_annotation             <- initAnnotation
   expected_annotation@TIC         <- c(2410533091, 2524040155, 2332817115)
   expected_annotation@peakTables  <- expected_peakTables_emg
   expected_annotation@peakFit     <- expected_peakFit_emg
-  expected_annotation@dataPoints  <- expected_dataPoints
+  dataPoints(expected_annotation) <- expected_dataPoints
   expected_annotation@isAnnotated <- TRUE
   # Expected failures
   tmp_status          <- NA
@@ -679,14 +633,11 @@ test_that('curveModel emgGaussian: 3 files, 4 compounds, no uROI, no FIR, no get
   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
   # Expected message (Windows only, no message in Linux MulticoreParam)
   expected_message    <- "Polarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\nPolarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\nPolarity can not be extracted from netCDF files, please set manually the polarity with the 'polarity' method.\nFit of ROI #3 is unsuccessful (cannot determine rtMin/rtMax)\n\n"
-
   # results (output, warnings and messages)
   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, BPPARAM=BPPARAM_parallel, getAcquTime=FALSE, verbose=FALSE, curveModel='emgGaussian'))
-
   # Check results
   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-5)
   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
   # Check messages (centwave output)
   if (.Platform$OS.type == 'windows') {
     expect_equal(length(result_parallelAnnotation$messages), 1)
@@ -695,15 +646,12 @@ test_that('curveModel emgGaussian: 3 files, 4 compounds, no uROI, no FIR, no get
     expect_equal(length(result_parallelAnnotation$messages), 0)
   }
 })
-
 test_that('curveModel unknown: 3 failures', {
   # Object fully initialised
   initAnnotation      <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_targetFeatTable, cpdMetadata=input_cpdMetadata, spectraMetadata=input_spectraMetadata)
-
   # Expected annotation
   expected_annotation                 <- peakPantheRAnnotation(targetFeatTable=input_targetFeatTable, cpdMetadata=input_cpdMetadata)
   expected_annotation@spectraMetadata <- data.frame(matrix(character(), ncol=2, byrow=FALSE, dimnames=list(c(), c('testcol1', 'testcol2'))), stringsAsFactors=FALSE)
-
   #expected_annotation@TIC         <- c(2410533091, 2524040155, 2332817115)
   #expected_annotation@peakTables  <- expected_peakTables
   #expected_annotation@peakFit     <- expected_peakFit
@@ -717,26 +665,21 @@ test_that('curveModel unknown: 3 failures', {
   expected_failures   <- data.frame(matrix(c(names(tmp_status)[tmp_failures], tmp_status[tmp_failures]), ncol=2, byrow=FALSE, dimnames=list(c(), c('file', 'error'))), stringsAsFactors=FALSE)
   # Expected message
   expected_message    <- character(0)
-
   # results (output, warnings and messages)
   result_parallelAnnotation <- evaluate_promise(peakPantheR_parallelAnnotation(initAnnotation, BPPARAM=BPPARAM_parallel, getAcquTime=FALSE, verbose=FALSE, curveModel='unknown_curveModel'))
-
   # Check results (all failures)
   expect_equal(result_parallelAnnotation$result$annotation, expected_annotation, tolerance=1e-5)
   expect_equal(result_parallelAnnotation$result$failures, expected_failures)
-
   # Check messages (no fit, so no message)
   expect_equal(length(result_parallelAnnotation$messages), 0)
   expect_equal(result_parallelAnnotation$messages, expected_message)
 })
-
 test_that('raise errors', {
   # Object fails validation on input check
   wrongInit       <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_targetFeatTable)
   wrongInit@TIC   <- c(1, 2)
   msg1            <- paste('invalid class ', dQuote('peakPantheRAnnotation'),' object: TIC has 2 elements (samples). Should be 3', sep='')
   expect_error(peakPantheR_parallelAnnotation(wrongInit, nCores=1, getAcquTime=FALSE, verbose=FALSE), msg1, fixed=TRUE)
-
   # BPPARAM is not BiocParallel BiocParallelParam is not an integer
   initAnnotation2 <- peakPantheRAnnotation(spectraPaths=input_spectraPaths, targetFeatTable=input_targetFeatTable)
   msg2            <- "Check input, BPPARAM must be a BiocParallel Param object"
@@ -747,13 +690,10 @@ test_that('raise errors', {
   msg3            <- "Check input, nCores must be a positive integer"
   expect_error(peakPantheR_parallelAnnotation(initAnnotation3, nCores=-10, getAcquTime=FALSE, verbose=FALSE), msg3, fixed=TRUE)
 })
-
-
 test_that('refit with narrowed uROI preserves @dataPoints ROI-span', {
   # Guard against the "cache decay" regression: without the extraction/fit
   # split, narrowing @uROI on a refit would also narrow @dataPoints, and
   # the next refit would see less cached data available.
-
   # First pass: full annotation at ROI=uROI seeded from input_targetFeatTable
   initAnnot <- peakPantheRAnnotation(spectraPaths=input_spectraPaths,
       targetFeatTable=input_targetFeatTable)
@@ -762,21 +702,17 @@ test_that('refit with narrowed uROI preserves @dataPoints ROI-span', {
   full_ann  <- full_res$annotation
   baseline_nrow_cpd1 <- nrow(full_ann@dataPoints[[1]][[1]])
   expect_gt(baseline_nrow_cpd1, 0)
-
   # Narrow @uROI for compound 1 by ~25% in rt, keep @ROI wide
   narrowed <- full_ann
   narrowed@uROI[1, "rtMin"] <- narrowed@uROI[1, "rtMin"] + 20
   narrowed@uROI[1, "rtMax"] <- narrowed@uROI[1, "rtMax"] - 20
-
   # Refit just compound 1
   refit_res <- peakPantheR_parallelAnnotation(narrowed,
       compounds = cpdID(narrowed)[1], nCores=1, getAcquTime=FALSE,
       verbose=FALSE)
   refit_ann <- refit_res$annotation
-
   # @dataPoints span for compound 1 is preserved across the refit
   expect_equal(nrow(refit_ann@dataPoints[[1]][[1]]), baseline_nrow_cpd1)
-
   # The refit DID act on the narrower fit window: the detected peak's
   # apex (rt) must stay within the new uROI bounds (the fit only
   # sees that subset of the data). The peak's *rtMin* can still fall
@@ -785,7 +721,6 @@ test_that('refit with narrowed uROI preserves @dataPoints ROI-span', {
   new_uroi <- uROI(narrowed)[1, c("rtMin", "rtMax")]
   expect_gte(refit_ann@peakTables[[1]][1, "rt"], new_uroi$rtMin)
   expect_lte(refit_ann@peakTables[[1]][1, "rt"], new_uroi$rtMax)
-
   # And the fit output differs from the baseline (otherwise the refit was
   # a no-op and we couldn't distinguish "fix works" from "cache returned
   # identical results")
@@ -794,13 +729,9 @@ test_that('refit with narrowed uROI preserves @dataPoints ROI-span', {
       full_ann@peakTables[[1]][1, "peakArea"],
       tolerance=1e-6)))
 })
-
-
 ## cached re-annotation ---------------------------------------------------
 BPPARAM_serial <- BiocParallel::SerialParam()
-
 cache_spectraPaths <- input_spectraPaths[c(1, 2)]
-
 cache_targetFeatTable <- data.frame(matrix(vector(), 2, 8, dimnames=list(c(),
     c("cpdID", "cpdName", "rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax"))),
     stringsAsFactors = FALSE)
@@ -810,68 +741,198 @@ cache_targetFeatTable[2,] <- c("ID-2", "Cpd 2", 3670., 3701.697, 3745.,
     536.194638, 536.2, 536.205362)
 cache_targetFeatTable[, 3:8] <- sapply(cache_targetFeatTable[, 3:8],
     as.numeric)
-
 cache_init_annotation <- peakPantheRAnnotation(
     spectraPaths = cache_spectraPaths,
     targetFeatTable = cache_targetFeatTable)
-
-
 test_that('second run reuses cached EIC data and skips disk reads', {
     first <- peakPantheR_parallelAnnotation(cache_init_annotation,
         BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
     expect_true(isAnnotated(first$annotation))
-
     res <- evaluate_promise(peakPantheR_parallelAnnotation(first$annotation,
         BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
-
     reuse_msgs <- grep("Reusing cached EIC data",
         res$messages, value = TRUE)
     read_msgs <- grep("Reading data from",
         res$messages, value = TRUE)
     expect_equal(length(reuse_msgs), 2)
     expect_equal(length(read_msgs), 0)
-
     expect_equal(peakTables(res$result$annotation),
                     peakTables(first$annotation))
 })
-
-
-test_that('cache miss (bounds outside cache) falls back to disk read', {
+test_that('ROI changed for one compound: only its window is read from disk', {
     first <- peakPantheR_parallelAnnotation(cache_init_annotation,
         BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
-
-    broken <- first$annotation
-    broken@dataPoints[[1]][[1]] <- broken@dataPoints[[1]][[1]][0, ,
-        drop = FALSE]
-
-    res <- evaluate_promise(peakPantheR_parallelAnnotation(broken,
+    # ROI of cpd 1 widened after annotation (uROI still inside ROI)
+    changed <- first$annotation
+    changed@ROI$rtMin[1] <- 3300
+    changed@TIC <- c(1, 2)
+    res <- evaluate_promise(peakPantheR_parallelAnnotation(changed,
         BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
-
+    out <- res$result$annotation
+    # both files reuse the cache and only read the window of cpd 1
+    expect_equal(length(grep("Reusing cached EIC data", res$messages)), 2)
+    expect_equal(length(grep("Reading data from 1 windows",
+        res$messages)), 2)
+    expect_equal(length(grep("Reading data from 2 windows",
+        res$messages)), 0)
+    expect_equal(length(grep(
+        "cached EIC data does not match ROI for 1/2 window(s)",
+        res$messages, fixed = TRUE)), 2)
+    # cache is coherent with ROI again, cpd 2 is untouched, TIC is kept
+    expect_equal(out@ROI$rtMin[1], 3300)
+    for (s in seq_len(2)) {
+        expect_true(all(cache_validCompounds(out@dataPoints[[s]], out@ROI)))
+        expect_equal(attr(out@dataPoints[[s]][[1]],
+                            "extractionBounds")[["rtMin"]], 3300)
+        expect_equal(out@dataPoints[[s]][[2]],
+                        first$annotation@dataPoints[[s]][[2]])
+    }
+    expect_equal(out@TIC, c(1, 2))
+    # the next run is served from the cache
+    res2 <- evaluate_promise(peakPantheR_parallelAnnotation(out,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
+    expect_equal(length(grep("Reading data from", res2$messages)), 0)
+    expect_equal(length(grep("Reusing cached EIC data", res2$messages)), 2)
+})
+test_that('cached data without stamp is read again from disk', {
+    first <- peakPantheR_parallelAnnotation(cache_init_annotation,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
+    # e.g. object annotated by an earlier version, or data written to the slot
+    noStamp <- first$annotation
+    noStamp@dataPoints <- unstampDataPoints(noStamp@dataPoints)
+    res <- evaluate_promise(peakPantheR_parallelAnnotation(noStamp,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
+    expect_equal(length(grep("Reusing cached EIC data", res$messages)), 0)
+    expect_equal(length(grep("Reading data from 2 windows",
+        res$messages)), 2)
+    # the fresh read restores the results and a stamped cache
+    expect_equal(peakTables(res$result$annotation),
+                    peakTables(first$annotation))
+    expect_equal(dataPoints(res$result$annotation),
+                    dataPoints(first$annotation))
+})
+test_that('compound with no signal in ROI (0-row EIC) keeps the cache', {
+    first <- peakPantheR_parallelAnnotation(cache_init_annotation,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
+    empty <- first$annotation
+    empty@dataPoints[[1]][[1]] <- empty@dataPoints[[1]][[1]][0, ,
+        drop = FALSE]
+    res <- evaluate_promise(peakPantheR_parallelAnnotation(empty,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
     reuse_msgs <- grep("Reusing cached EIC data",
         res$messages, value = TRUE)
     read_msgs <- grep("Reading data from",
         res$messages, value = TRUE)
-    expect_equal(length(reuse_msgs), 1)
-    expect_gte(length(read_msgs), 1)
+    expect_equal(length(reuse_msgs), 2)
+    expect_equal(length(read_msgs), 0)
+    expect_false(peakTables(res$result$annotation)[[1]]$found[1])
+    expect_equal(nrow(dataPoints(res$result$annotation)[[1]][[1]]), 0)
 })
-
-
-test_that('cache_bounds_ok returns FALSE for empty or misshaped cache', {
+test_that('cached data points are not inspected, points outside are ignored', {
+    first <- peakPantheR_parallelAnnotation(cache_init_annotation,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
+    # data points of cpd 1 in sample 1 moved outside its ROI (stamp unchanged)
+    edited <- first$annotation
+    edited@dataPoints[[1]][[1]]$rt <- edited@dataPoints[[1]][[1]]$rt + 1000
+    res <- evaluate_promise(peakPantheR_parallelAnnotation(edited,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
+    out <- res$result$annotation
+    # served from the cache, no sample lost, the moved points are not fitted
+    expect_equal(length(grep("Reusing cached EIC data", res$messages)), 2)
+    expect_equal(length(grep("Reading data from", res$messages)), 0)
+    expect_equal(nbSamples(out), 2)
+    expect_equal(nrow(res$result$failures), 0)
+    expect_false(peakTables(out)[[1]]$found[1])
+    expect_equal(peakTables(out)[[2]], peakTables(first$annotation)[[2]])
+    # the assigned data is kept
+    expect_equal(dataPoints(out), dataPoints(edited))
+})
+test_that('cache stamp helpers', {
     tbl <- cache_targetFeatTable
-    expect_false(cache_bounds_ok(NULL, tbl))
-    expect_false(cache_bounds_ok(list(), tbl))
-    empty_dp <- list(
-        data.frame(rt = numeric(), mz = numeric(), int = numeric()),
-        data.frame(rt = numeric(), mz = numeric(), int = numeric()))
-    expect_false(cache_bounds_ok(empty_dp, tbl))
+    mk <- function(rt, mz) data.frame(rt = rt, mz = mz, int = 1)
+    dp <- list(mk(c(3320, 3380), 522.2), mk(c(3680, 3740), 536.2))
+    # data without stamp is not valid
+    expect_equal(cache_validCompounds(dp, tbl), c(FALSE, FALSE))
+    # missing or misshaped
+    expect_equal(cache_validCompounds(NULL, tbl), c(FALSE, FALSE))
+    expect_equal(cache_validCompounds(list(), tbl), c(FALSE, FALSE))
+    expect_equal(cache_validCompounds(dp[1], tbl), c(FALSE, FALSE))
+    # stamped at the ROI bounds: valid whatever the data points
+    stamped <- cache_setExtractionBounds(dp, tbl)
+    expect_equal(attr(stamped[[1]], "extractionBounds"),
+        c(rtMin = 3310, rtMax = 3390, mzMin = 522.194778,
+            mzMax = 522.205222))
+    expect_equal(cache_validCompounds(stamped, tbl), c(TRUE, TRUE))
+    outside <- stamped
+    outside[[1]]$rt <- outside[[1]]$rt + 1000
+    expect_equal(cache_validCompounds(outside, tbl), c(TRUE, TRUE))
+    empty <- stamped
+    empty[[2]] <- empty[[2]][0, , drop = FALSE]
+    expect_equal(cache_validCompounds(empty, tbl), c(TRUE, TRUE))
+    # not a data.frame
+    expect_equal(cache_validCompounds(list(stamped[[1]], NULL), tbl),
+                    c(TRUE, FALSE))
+    # any change of the ROI bounds invalidates the compound
+    for (col in c("rtMin", "rtMax", "mzMin", "mzMax")) {
+        for (delta in c(-0.001, 0.001)) {
+            changed <- tbl
+            changed[2, col] <- changed[2, col] + delta
+            expect_equal(cache_validCompounds(stamped, changed),
+                            c(TRUE, FALSE))
+        }
+    }
+    # expected rt / mz are not part of the window
+    centre <- tbl
+    centre$rt[1] <- 3350; centre$mz[1] <- 522.201
+    expect_equal(cache_validCompounds(stamped, centre), c(TRUE, TRUE))
+    # onlyUnstamped keeps an existing stamp
+    wide <- tbl; wide$rtMax <- wide$rtMax + 10
+    kept <- cache_setExtractionBounds(list(stamped[[1]], dp[[2]]), wide,
+                                        onlyUnstamped = TRUE)
+    expect_equal(cache_validCompounds(kept, tbl), c(TRUE, FALSE))
+    expect_equal(cache_validCompounds(kept, wide), c(FALSE, TRUE))
 })
-
-
+test_that('uROI not contained in ROI: ROI becomes the uROI', {
+    first <- peakPantheR_parallelAnnotation(cache_init_annotation,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
+    annot <- first$annotation
+    # ROI of cpd 1 is 3310 - 3390
+    annot@uROI[1, c("rtMin", "rt", "rtMax")] <- c(3320., 3350., 3400.)
+    res <- evaluate_promise(peakPantheR_parallelAnnotation(annot,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
+    out <- res$result$annotation
+    expect_equal(length(grep(
+        "uROI is not contained in ROI for 1 compound(s): ROI set to uROI",
+        res$messages, fixed = TRUE)), 1)
+    expect_equal(length(grep("Reading data from 1 windows",
+        res$messages)), 2)
+    # ROI of cpd 1 is the uROI, cpd 2 is unchanged, uROI is as asked
+    expect_equal(out@ROI[1, ], annot@uROI[1, ])
+    expect_equal(out@ROI[2, ], annot@ROI[2, ])
+    expect_equal(out@uROI, annot@uROI)
+    for (s in seq_len(2)) {
+        expect_true(all(cache_validCompounds(out@dataPoints[[s]], out@ROI)))
+        expect_equal(out@dataPoints[[s]][[2]],
+                        first$annotation@dataPoints[[s]][[2]])
+        expect_true(all(out@dataPoints[[s]][[1]]$rt >= 3320))
+    }
+    # the next run is served from the cache
+    res2 <- evaluate_promise(peakPantheR_parallelAnnotation(out,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
+    expect_equal(length(grep("Reading data from", res2$messages)), 0)
+    expect_equal(length(grep("uROI is not contained", res2$messages)), 0)
+    # same through a compound-subset refit
+    resSub <- peakPantheR_parallelAnnotation(annot, compounds = "ID-1",
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE,
+        verbose = FALSE)$annotation
+    expect_equal(resSub@ROI, out@ROI)
+    expect_equal(dataPoints(resSub), dataPoints(out))
+    expect_equal(peakTables(resSub), peakTables(out))
+})
 test_that('narrowing or widening uROI inside ROI keeps the cache hot', {
     first <- peakPantheR_parallelAnnotation(cache_init_annotation,
         BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
     annot <- first$annotation
-
     narrow <- annot
     narrow@uROI <- data.frame(
         rtMin = ROI(annot)$rtMin + 5,
@@ -889,7 +950,6 @@ test_that('narrowing or widening uROI inside ROI keeps the cache hot', {
         res_narrow$messages)), 0)
     expect_gte(length(grep("Reusing cached EIC data",
         res_narrow$messages)), 1)
-
     wider_uROI <- annot
     wider_uROI@uROI <- data.frame(
         rtMin = ROI(annot)$rtMin,
@@ -907,13 +967,10 @@ test_that('narrowing or widening uROI inside ROI keeps the cache hot', {
     expect_gte(length(grep("Reusing cached EIC data",
         res_w$messages)), 1)
 })
-
-
 test_that('FIR inside ROI but outside uROI is served from cache', {
     first <- peakPantheR_parallelAnnotation(cache_init_annotation,
         BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
     annot <- first$annotation
-
     annot@uROI <- data.frame(
         rtMin = c(3355, 3710),
         rt    = c(3357.5, 3712.5),
@@ -924,7 +981,6 @@ test_that('FIR inside ROI but outside uROI is served from cache', {
         stringsAsFactors = FALSE)
     annot@useUROI   <- TRUE
     annot@uROIExist <- TRUE
-
     annot@FIR <- data.frame(
         rtMin = ROI(annot)$rtMin,
         rtMax = ROI(annot)$rtMax,
@@ -932,14 +988,132 @@ test_that('FIR inside ROI but outside uROI is served from cache', {
         mzMax = ROI(annot)$mzMax,
         stringsAsFactors = FALSE)
     annot@useFIR <- TRUE
-
     res <- evaluate_promise(peakPantheR_parallelAnnotation(annot,
         BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
-
     expect_equal(length(grep("Reading data from", res$messages)), 0)
     expect_gte(length(grep("Reusing cached EIC data",
         res$messages)), 1)
     pt <- peakTables(res$result$annotation)
     expect_true(all(vapply(pt, function(x) all(x$is_filled),
         FUN.VALUE = logical(1))))
+})
+## cache entries: TIC / acquisitionTime and FIR beyond ROI --------------------
+test_that('cache entries carry cached data and prior whole-file values', {
+    # not annotated: nothing to reuse
+    entries0 <- build_parallelAnnotation_cache(cache_init_annotation,
+        ROI(cache_init_annotation), verbose = FALSE)
+    expect_equal(length(entries0), 2)
+    expect_null(entries0[[1]]$dataPoints)
+    expect_true(is.na(entries0[[1]]$TIC))
+    expect_true(is.na(entries0[[1]]$acquTime))
+    first <- peakPantheR_parallelAnnotation(cache_init_annotation,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
+    annot <- first$annotation
+    annot@acquisitionTime <- c("2020-01-01 10:00:00", "2020-01-01 11:00:00")
+    # sample 1: cpd 1 has no stamp; sample 2: no compound has a stamp
+    attr(annot@dataPoints[[1]][[1]], "extractionBounds") <- NULL
+    annot@dataPoints[2] <- unstampDataPoints(annot@dataPoints[2])
+    entries <- build_parallelAnnotation_cache(annot, ROI(annot),
+        verbose = FALSE)
+    # sample 1: cpd 2 is reused, cpd 1 is to read
+    expect_null(entries[[1]]$dataPoints[[1]])
+    expect_equal(length(entries[[1]]$dataPoints), 2)
+    expect_equal(entries[[1]]$dataPoints[[2]], annot@dataPoints[[1]][[2]])
+    # sample 2: nothing to reuse, whole file to read
+    expect_null(entries[[2]]$dataPoints)
+    expect_equal(vapply(entries, function(e) e$TIC, numeric(1)), annot@TIC)
+    expect_equal(vapply(entries, function(e) e$acquTime, character(1)),
+                    annot@acquisitionTime)
+})
+test_that('parallelAnnotation_wholeFileValues completes TIC and acquTime', {
+    hit  <- list(dataPoints = list(), TIC = 10, acquTime = "2020-01-01")
+    miss <- list(dataPoints = NULL, TIC = 10, acquTime = "2020-01-01")
+    notRead <- list(TIC = NA_real_, acquTime = NA)
+    read    <- list(TIC = 99, acquTime = NA)
+    readAcq <- list(TIC = 99, acquTime = "2021-05-05")
+    # no cache entry: unchanged
+    expect_equal(parallelAnnotation_wholeFileValues(read, NULL), read)
+    # cache hit: prior TIC and acquTime
+    expect_equal(parallelAnnotation_wholeFileValues(notRead, hit),
+                    list(TIC = 10, acquTime = "2020-01-01"))
+    # cache miss: TIC from disk, prior acquTime when none was obtained
+    expect_equal(parallelAnnotation_wholeFileValues(read, miss),
+                    list(TIC = 99, acquTime = "2020-01-01"))
+    # cache miss: acquTime obtained in this run is kept
+    expect_equal(parallelAnnotation_wholeFileValues(readAcq, miss), readAcq)
+})
+test_that('whole-file read keeps acquisitionTime and refreshes TIC', {
+    first <- peakPantheR_parallelAnnotation(cache_init_annotation,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
+    annot <- first$annotation
+    acq   <- c("2020-01-01 10:00:00", "2020-01-01 11:00:00")
+    annot@acquisitionTime <- acq
+    annot@TIC <- c(1, 2)
+    # nothing to reuse for sample 1 (no stamp)
+    annot@dataPoints[1] <- unstampDataPoints(annot@dataPoints[1])
+    # full refit
+    res <- peakPantheR_parallelAnnotation(annot, BPPARAM = BPPARAM_serial,
+        getAcquTime = FALSE, verbose = FALSE)$annotation
+    expect_equal(res@acquisitionTime, acq)
+    # sample 1 was read from disk (real TIC), sample 2 served from cache
+    expect_equal(res@TIC, c(first$annotation@TIC[1], 2))
+    expect_equal(dataPoints(res), dataPoints(first$annotation))
+    # compound-subset refit (as done by the GUI)
+    resSub <- peakPantheR_parallelAnnotation(annot, compounds = "ID-1",
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE,
+        verbose = FALSE)$annotation
+    expect_equal(resSub@acquisitionTime, acq)
+    expect_equal(resSub@TIC, c(first$annotation@TIC[1], 2))
+    expect_equal(unstampDataPoints(dataPoints(resSub)),
+                    unstampDataPoints(dataPoints(first$annotation)))
+    # one window to read only: the file is not read entirely, TIC is kept
+    part <- first$annotation
+    part@acquisitionTime <- acq
+    part@TIC <- c(1, 2)
+    attr(part@dataPoints[[1]][[1]], "extractionBounds") <- NULL
+    resPart <- peakPantheR_parallelAnnotation(part, BPPARAM = BPPARAM_serial,
+        getAcquTime = FALSE, verbose = FALSE)$annotation
+    expect_equal(resPart@acquisitionTime, acq)
+    expect_equal(resPart@TIC, c(1, 2))
+    expect_equal(dataPoints(resPart), dataPoints(first$annotation))
+})
+test_that('FIR beyond ROI only reads from disk for compounds to fill', {
+    first <- peakPantheR_parallelAnnotation(cache_init_annotation,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = FALSE)
+    annot <- first$annotation
+    annot@TIC <- c(1, 2)
+    annot@FIR <- data.frame(
+        rtMin = ROI(annot)$rtMin - 10,
+        rtMax = ROI(annot)$rtMax + 10,
+        mzMin = ROI(annot)$mzMin,
+        mzMax = ROI(annot)$mzMax,
+        stringsAsFactors = FALSE)
+    annot@useFIR <- TRUE
+    # all compounds found: FIR is not needed, the files are not opened
+    res <- evaluate_promise(peakPantheR_parallelAnnotation(annot,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
+    expect_equal(length(grep("Reusing cached EIC data", res$messages)), 2)
+    expect_equal(length(grep("Reading data from", res$messages)), 0)
+    expect_equal(length(grep("FIR extends beyond cached ROI",
+        res$messages)), 0)
+    expect_equal(peakTables(res$result$annotation),
+                    peakTables(first$annotation))
+    # cpd 1 not found (uROI away from the peak): only its FIR window is read
+    away <- annot
+    away@uROI[1, c("rtMin", "rt", "rtMax")] <- c(3311., 3312., 3313.)
+    res2 <- evaluate_promise(peakPantheR_parallelAnnotation(away,
+        BPPARAM = BPPARAM_serial, getAcquTime = FALSE, verbose = TRUE))
+    out <- res2$result$annotation
+    expect_equal(length(grep("Reusing cached EIC data", res2$messages)), 2)
+    expect_equal(length(grep("FIR extends beyond cached ROI",
+        res2$messages)), 2)
+    expect_equal(length(grep("Reading data from 1 windows",
+        res2$messages)), 2)
+    expect_true(all(vapply(peakTables(out), function(x) x$is_filled[1],
+        logical(1))))
+    expect_false(any(vapply(peakTables(out), function(x) x$is_filled[2],
+        logical(1))))
+    # cache and prior TIC are kept
+    expect_equal(dataPoints(out), dataPoints(first$annotation))
+    expect_equal(out@TIC, c(1, 2))
 })

@@ -18,8 +18,11 @@ parameters as columns
 \description{
 \code{uROI} represents the \emph{integration window}: what
 '\code{findTargetFeatures} searches within. Slot meant to be updated
-by the user when reviewing integration and fit. Must satisfy
-'\code{uROI \eqn{\subseteq} ROI}.
+by the user when reviewing integration and fit. A \code{uROI} inside
+\code{ROI} is fitted from the cached \code{@dataPoints}. If a \code{uROI}
+in use is not contained in \code{ROI},
+\code{peakPantheR_parallelAnnotation} sets the \code{ROI} of that compound
+to its \code{uROI} and reads the window again from the LC-MS files.
 }
 \examples{
 if(requireNamespace('faahKO')){

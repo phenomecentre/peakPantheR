@@ -21,15 +21,14 @@ peakPantheRAnnotation(
   cpdMetadata = data.frame(),
   spectraMetadata = data.frame(),
   acquisitionTime = character(),
-  uROIExist = FALSE,
-  useUROI = FALSE,
+  uROIExist = NULL,
+  useUROI = NULL,
   useFIR = FALSE,
   TIC = numeric(),
   peakTables = list(),
   dataPoints = list(),
   peakFit = list(),
-  isAnnotated = FALSE,
-  .deprecationSilent = FALSE
+  isAnnotated = FALSE
 )
 
 peakPantheRAnnotation(
@@ -47,15 +46,14 @@ peakPantheRAnnotation(
   cpdMetadata = data.frame(),
   spectraMetadata = data.frame(),
   acquisitionTime = character(),
-  uROIExist = FALSE,
-  useUROI = FALSE,
+  uROIExist = NULL,
+  useUROI = NULL,
   useFIR = FALSE,
   TIC = numeric(),
   peakTables = list(),
   dataPoints = list(),
   peakFit = list(),
-  isAnnotated = FALSE,
-  .deprecationSilent = FALSE
+  isAnnotated = FALSE
 )
 }
 \arguments{
@@ -102,9 +100,12 @@ and metadata as columns}
 \item{acquisitionTime}{A character vector of acquisition date-time (converted
 from POSIXct) or NA}
 
-\item{uROIExist}{A logical stating if uROI have been set}
+\item{uROIExist}{NULL or a logical stating if uROI have been set. If NULL
+(default), TRUE when uROI are available without NA in their bounds}
 
-\item{useUROI}{A logical stating if uROI are to be used}
+\item{useUROI}{NULL or a logical stating if uROI are to be used. If NULL
+(default), uROI are used when they exist; set to FALSE to integrate over the
+full ROI}
 
 \item{useFIR}{A logical stating if FIR are to be used}
 
@@ -166,16 +167,20 @@ ROI parameters as columns: \code{rtMin} (float in seconds), \code{rt} (float
 in seconds, or \emph{NA}), \code{rtMax} (float in seconds), \code{mzMin}
 (float), \code{mz} (float or \emph{NA}), \code{mzMax} (float). \code{ROI}
 is the \emph{extraction envelope}: it defines what is read from disk into
-\code{@dataPoints} and acts as the cache key. Manually extending \code{ROI}
-will invalidate the cached \code{@dataPoints} and require reading LC-MS data again.}
+\code{@dataPoints} and acts as the cache key. Changing the \code{ROI} bounds
+of a compound (moved, narrowed or widened) invalidates its cached
+\code{@dataPoints}: its window is read again from the LC-MS files at the
+next annotation.}
 
 \item{\code{FIR}}{A data.frame of Fallback Integration Regions (FIR) with compounds
 as row and FIR parameters as columns: \code{rtMin} (float in seconds),
 \code{rtMax} (float in seconds), \code{mzMin} (float), \code{mzMax} (float).
 \code{FIR} is the fallback integration window used when \code{useFIR = TRUE}
 and a peak fit fails inside \code{uROI}: the raw signal is integrated over
-\code{FIR} and the resulting row is flagged \code{is_filled = TRUE}
-Must satisfy \code{FIR \eqn{\subseteq} ROI}.}
+\code{FIR} and the resulting row is flagged \code{is_filled = TRUE}.
+A \code{FIR} inside \code{ROI} is integrated from the cached
+\code{@dataPoints}; a \code{FIR} extending beyond \code{ROI} is read from
+the LC-MS files when the compound needs filling.}
 
 \item{\code{uROI}}{A data.frame of updated Regions Of Interest (uROI) with compounds
 as row and uROI parameters as columns: \code{rtMin} (float in seconds),
@@ -183,8 +188,11 @@ as row and uROI parameters as columns: \code{rtMin} (float in seconds),
 \code{mzMin} (float), \code{mz} (float or \emph{NA}), \code{mzMax} (float).
 \code{uROI} represents the \emph{integration window}: what
 '\code{findTargetFeatures} searches within. Slot meant to be updated
-by the user when reviewing integration and fit. Must satisfy
-'\code{uROI \eqn{\subseteq} ROI}.}
+by the user when reviewing integration and fit. A \code{uROI} inside
+\code{ROI} is fitted from the cached \code{@dataPoints}. If a \code{uROI}
+in use is not contained in \code{ROI},
+\code{peakPantheR_parallelAnnotation} sets the \code{ROI} of that compound
+to its \code{uROI} and reads the window again from the LC-MS files.}
 
 \item{\code{filepath}}{A character vector of file paths, of length number of spectra
 files}

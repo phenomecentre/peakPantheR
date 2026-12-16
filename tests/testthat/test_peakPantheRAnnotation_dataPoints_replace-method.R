@@ -31,8 +31,42 @@ test_that('dataPoints<- assigns well-formed list and round-trips', {
         list(well_formed_df(), well_formed_df()),
         list(well_formed_df(), well_formed_df()))
     dataPoints(ann) <- newDP
-    expect_identical(dataPoints(ann), newDP)
-    expect_identical(ann@dataPoints, newDP)
+    expect_identical(unstampDataPoints(dataPoints(ann)), newDP)
+    expect_identical(unstampDataPoints(ann@dataPoints), newDP)
+})
+
+test_that('dataPoints<- stamps the assigned data with the current ROI', {
+    ann <- build_fixture()
+    newDP <- list(
+        list(well_formed_df(), well_formed_df()),
+        list(well_formed_df(), well_formed_df()),
+        list(well_formed_df(), well_formed_df()))
+    expect_warning(dataPoints(ann) <- newDP, NA)
+    cols <- c("rtMin", "rtMax", "mzMin", "mzMax")
+    for (s in seq_len(3)) {
+        for (i in seq_len(2)) {
+            expect_equal(attr(ann@dataPoints[[s]][[i]], "extractionBounds"),
+                            unlist(ann@ROI[i, cols]))
+        }
+        expect_true(all(peakPantheR:::cache_validCompounds(
+            ann@dataPoints[[s]], ann@ROI)))
+    }
+
+    # data taken from the object and assigned back keeps its stamp
+    dp <- dataPoints(ann)
+    dp[[1]][[1]]$rt <- dp[[1]][[1]]$rt + 0.5
+    expect_warning(dataPoints(ann) <- dp, NA)
+    expect_true(all(peakPantheR:::cache_validCompounds(
+        ann@dataPoints[[1]], ann@ROI)))
+
+    # ROI changed since the data was stamped: stamp kept, warning
+    moved <- ann
+    moved@ROI$rtMax[1] <- moved@ROI$rtMax[1] + 10
+    expect_warning(dataPoints(moved) <- dataPoints(ann),
+        "3 compound window(s) were extracted at bounds that differ",
+        fixed = TRUE)
+    expect_equal(peakPantheR:::cache_validCompounds(
+        moved@dataPoints[[1]], moved@ROI), c(FALSE, TRUE))
 })
 
 test_that('dataPoints<- accepts all-NULL list (sample-level absence)', {

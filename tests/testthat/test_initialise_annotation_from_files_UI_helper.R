@@ -62,7 +62,7 @@ input_annotation_meta   <- peakPantheRAnnotation(targetFeatTable = input_targetF
 test_that('parameters, spectraPaths, no metadata, verbose, no verbose', {
     # expected
     expected_annotation <- input_annotation_nometa
-    expected_message    <- "An object of class peakPantheRAnnotation\n 2 compounds in 3 samples. \n  updated ROI exist (uROI)\n  does not use updated ROI (uROI)\n  does not use fallback integration regions (FIR)\n  is not annotated"
+    expected_message    <- "An object of class peakPantheRAnnotation\n 2 compounds in 3 samples. \n  updated ROI exist (uROI)\n  uses updated ROI (uROI)\n  does not use fallback integration regions (FIR)\n  is not annotated"
 
     # results (output, warnings and messages)
     result_load1        <- evaluate_promise(initialise_annotation_from_files_UI_helper(paramPath, input_spectraPaths,
@@ -89,7 +89,7 @@ test_that('parameters, spectraPaths, no metadata, verbose, no verbose', {
 test_that('parameters, spectraPaths, with correct metadata, verbose, no verbose', {
     # expected
     expected_annotation <- input_annotation_meta
-    expected_message    <- "An object of class peakPantheRAnnotation\n 2 compounds in 3 samples. \n  updated ROI exist (uROI)\n  does not use updated ROI (uROI)\n  does not use fallback integration regions (FIR)\n  is not annotated"
+    expected_message    <- "An object of class peakPantheRAnnotation\n 2 compounds in 3 samples. \n  updated ROI exist (uROI)\n  uses updated ROI (uROI)\n  does not use fallback integration regions (FIR)\n  is not annotated"
 
     # results (output, warnings and messages)
     result_load1        <- evaluate_promise(initialise_annotation_from_files_UI_helper(paramPath, input_spectraPaths,
@@ -122,7 +122,7 @@ test_that('parameters, spectraPaths, with wrong sized metadata, verbose, no verb
 
     # expected (no metadata version as meta files are rejected based on number of rows)
     expected_annotation <- input_annotation_nometa
-    expected_output     <- "An object of class peakPantheRAnnotation\n 2 compounds in 3 samples. \n  updated ROI exist (uROI)\n  does not use updated ROI (uROI)\n  does not use fallback integration regions (FIR)\n  is not annotated"
+    expected_output     <- "An object of class peakPantheRAnnotation\n 2 compounds in 3 samples. \n  updated ROI exist (uROI)\n  uses updated ROI (uROI)\n  does not use fallback integration regions (FIR)\n  is not annotated"
     expected_message    <- c("Warning: cpdMetadata number of rows (3) does not match the number of compounds targeted (2)\n",
                            "Warning: spectraMetadata number of rows (2) does not match the number of compounds targeted (3)\n")
 

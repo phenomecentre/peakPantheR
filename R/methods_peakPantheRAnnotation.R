@@ -148,9 +148,10 @@ setGeneric("ROI", function(object, ...) standardGeneric("ROI"))
 #' ROI accessor returns targetFeatTable with cpdID, cpdName added.
 #'
 #' \code{ROI} is the extraction envelope: defines what is read from disk
-#' into \code{@dataPoints} and acts as the cache key. Widening \code{ROI}
-#' triggers re-read of LC-MS data on the next
-#' '\code{peakPantheR_parallelAnnotation} call. Narrowing the integration
+#' into \code{@dataPoints} and acts as the cache key. Changing the \code{ROI}
+#' bounds of a compound (moved, narrowed or widened) triggers a re-read of its
+#' window from the LC-MS files on the next
+#' \code{peakPantheR_parallelAnnotation} call. Narrowing the integration
 #' window for a refit should be done on \code{uROI} instead.
 #' @param object peakPantheRAnnotation
 #' @return (data.frame) target feature table with compounds as row and ROI
@@ -201,8 +202,11 @@ setGeneric("uROI", function(object, ...) standardGeneric("uROI"))
 #'
 #' \code{uROI} represents the \emph{integration window}: what
 #' '\code{findTargetFeatures} searches within. Slot meant to be updated
-#' by the user when reviewing integration and fit. Must satisfy
-#' '\code{uROI \eqn{\subseteq} ROI}.
+#' by the user when reviewing integration and fit. A \code{uROI} inside
+#' \code{ROI} is fitted from the cached \code{@dataPoints}. If a \code{uROI}
+#' in use is not contained in \code{ROI},
+#' \code{peakPantheR_parallelAnnotation} sets the \code{ROI} of that compound
+#' to its \code{uROI} and reads the window again from the LC-MS files.
 #' @param object peakPantheRAnnotation
 #' @return (data.frame) target feature table with compounds as row and uROI
 #' parameters as columns
@@ -253,8 +257,10 @@ setGeneric("FIR", function(object, ...) standardGeneric("FIR"))
 #'
 #' \code{FIR} is the fallback integration window used when \code{useFIR = TRUE}
 #' and a peak fit fails inside \code{uROI}: the raw signal is integrated over
-#' \code{FIR} and the resulting row is flagged \code{is_filled = TRUE}
-#' Must satisfy \code{FIR \eqn{\subseteq} ROI}.
+#' \code{FIR} and the resulting row is flagged \code{is_filled = TRUE}.
+#' A \code{FIR} inside \code{ROI} is integrated from the cached
+#' \code{@dataPoints}; a \code{FIR} extending beyond \code{ROI} is read from
+#' the LC-MS files when the compound needs filling.
 #' @param object peakPantheRAnnotation
 #' @return (data.frame) target feature table with compounds as row and FIR
 #' parameters as columns
@@ -698,8 +704,10 @@ setGeneric("dataPoints", function(object, ...) standardGeneric("dataPoints"))
 #' @param object peakPantheRAnnotation
 #' @return A list of length number of spectra files. Each list element is a
 #' \emph{ROIsDataPoint} list of \code{data.frame} of raw data points for each
-#' ROI/uROI (retention time 'rt', mass 'mz' and intensity 'int' (as column) of
-#' each raw data points (as row))
+#' ROI (retention time 'rt', mass 'mz' and intensity 'int' (as column) of
+#' each raw data points (as row)). After annotation each \code{data.frame}
+#' carries an \code{extractionBounds} attribute: the rt / mz window it was
+#' read at, used to decide if it can be reused at the next annotation
 #' @docType methods
 #' @aliases dataPoints
 #' @export
@@ -758,6 +766,15 @@ setGeneric("dataPoints<-",
 #' no longer corresponds to the new \code{@dataPoints}), the caller is
 #' responsible for clearing or refitting.
 #'
+#' The assigned data is taken to correspond to the current \code{@ROI} and is
+#' marked as such, so \code{peakPantheR_parallelAnnotation()} reuses it
+#' without reading the raw files. Data points outside the integration window
+#' are ignored at fit. Data previously extracted at other \code{ROI} bounds
+#' (e.g. taken from the object before its \code{@ROI} was changed) triggers a
+#' warning and is read again from disk at the next annotation. Data written
+#' directly to the slot (\code{object@dataPoints <- value}) is not marked and
+#' is always read again from disk.
+#'
 #' @param object \code{peakPantheRAnnotation}
 #' @param value A list of length \code{nbSamples(object)} of
 #' \emph{ROIsDataPoint} lists (or NULL per sample). See
@@ -770,6 +787,9 @@ setReplaceMethod("dataPoints", "peakPantheRAnnotation",
     function(object, value) {
         object@dataPoints <- value
         validObject(object)
+        # stamp the assigned data with the ROI it corresponds to
+        object@dataPoints <- cache_stampAssigned(value, object@ROI,
+                                                warnStale = TRUE)
         object
     })
 
@@ -1177,14 +1197,16 @@ setMethod("[", "peakPantheRAnnotation",
     .dataPoints <- subRes$tmp_dataPoints
     .peakFit <- subRes$tmp_peakFit
 
-    # load value in new object that will need to pass validObject()
-    peakPantheRAnnotation(cpdID = .cpdID, cpdName = .cpdName, ROI = .ROI,
+    # load value in new object that will need to pass validObject(). new() and
+    # not the constructor, which would stamp unstamped dataPoints with ROI
+    new("peakPantheRAnnotation", cpdID = .cpdID, cpdName = .cpdName,
+        ROI = .ROI,
         FIR = .FIR, uROI = .uROI, filepath = .filepath,
         cpdMetadata = .cpdMetadata, spectraMetadata = .spectraMetadata,
         acquisitionTime = .acquisitionTime, uROIExist = .uROIExist,
         useUROI = .useUROI, useFIR = .useFIR, TIC = .TIC,
         peakTables = .peakTables, dataPoints = .dataPoints, peakFit = .peakFit,
-        isAnnotated = .isAnnotated, .deprecationSilent = TRUE)
+        isAnnotated = .isAnnotated)
 })
 # sub-setting peakTables, dataPoints and peakFit
 subsetting_peakTables_dataPoints_peakFit <- function(x, i, j) {
@@ -1242,11 +1264,12 @@ setGeneric("annotationParamsDiagnostic",
 #' @title Set uROI and FIR based on annotation results
 #' @description Set updated ROI (uROI) and Fallback Integration Regions (FIR)
 #' based on the annotation results. If the object is not annotated, it is
-#' returned untouched. ROI is not modified. If uROI exist they are left
-#' untouched, otherwise they are set as the minimum and maximum found peaks
-#' limits (+/-5\% of ROI in retention time). If FIR are used they are left
-#' untouched, otherwise they are set as the median of the found limits (rtMin,
-#' rtMax, mzMin, mzMax).
+#' returned untouched. ROI is not modified. uROI are set as the
+#' minimum and maximum found peaks limits (+/-5\% of ROI in retention time),
+#' replacing any previous uROI limits; the expected rt and mz of existing uROI
+#' are kept. FIR are set as the median of the found limits (rtMin, rtMax, mzMin,
+#' mzMax), replacing any previous FIR. Samples filled with FIR are ignored. For
+#' compounds without found peaks, uROI and FIR are set to the ROI limits.
 #' @param object (peakPantheRAnnotation) Annotated peakPantheRAnnotation object
 #' @param verbose (bool) If TRUE message progress of uROI and FIR calculation
 #' @return (peakPantheRAnnotation) object with updated ROI and FIR set from
@@ -1300,32 +1323,38 @@ setMethod("annotationParamsDiagnostic", "peakPantheRAnnotation",
                             ' the object untouched') }
         return(outAnnotation) }
     
-    # uROI uROI doesn't exist, set uROI with min/max of found peaks (if NA, use
-    # ROI value)
-    if (!outAnnotation@uROIExist) {
-        outAnnotation <- annotationParamsDiagnostic_uROI(outAnnotation, verbose)
-    } else { # uROI exist (even not used), no replacement
-        if (verbose) { message("uROI already exist, will not be changed") }
-    }
-    
-    # FIR FIR not used, recalculate (if NA, use uROI value that was set
-    # previously)
-    if (!outAnnotation@useFIR) {
-        outAnnotation <- annotationParamsDiagnostic_FIR(outAnnotation, verbose)
-    } else { # FIR used, do not recalculate
-        if (verbose) { message("FIR in use, will not be changed") }
-    }
+    # uROI always recalculated, min/max of found peaks (if NA, use ROI value)
+    outAnnotation <- annotationParamsDiagnostic_uROI(outAnnotation, verbose)
+
+    # FIR always recalculated, median of found peaks (if NA, use uROI value that
+    # was set previously)
+    outAnnotation <- annotationParamsDiagnostic_FIR(outAnnotation, verbose)
 
     return(outAnnotation)
 })
+# limits of the found peaks (samples as rows, compounds as columns). Samples
+# filled with FIR are set to NA: their limits are the FIR, not a peak
+annotationParamsDiagnostic_limits <- function(annotation) {
+    filled <- as.matrix(annotationTable(annotation, "is_filled"))
+    filled <- !is.na(filled) & (filled == TRUE)
+    cols <- c("rtMin", "rtMax", "mzMin", "mzMax")
+    limits <- lapply(cols, function(x) {
+        tmpTable <- annotationTable(annotation, x)
+        tmpTable[filled] <- NA
+        return(tmpTable)
+    })
+    names(limits) <- cols
+    return(limits)
+}
 # annotationParamsDiagnostic for uROI
 annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
+    foundLimits <- annotationParamsDiagnostic_limits(outAnnotation)
     if (verbose) { message('uROI will be set as mimimum/maximum of',
                         ' found peaks (+/-5% of ROI in retention time)') }
     # rt ROI 5% (no NA in ROI rtMin/rtMax)
     rtMargin <- (ROI(outAnnotation)$rtMax - ROI(outAnnotation)$rtMin) * 0.05
     # rtMin (min found peak -5% of ROI)
-    rtMinUROI <- unname(vapply(annotationTable(outAnnotation,"rtMin"), min,
+    rtMinUROI <- unname(vapply(foundLimits$rtMin, min,
         na.rm = TRUE, FUN.VALUE = numeric(1)))
     rtMinUROI <- rtMinUROI - rtMargin
     if (sum(is.infinite(rtMinUROI)) != 0) {
@@ -1334,7 +1363,7 @@ annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
         rtMinUROI[is.infinite(rtMinUROI)] <-
             outAnnotation@ROI[is.infinite(rtMinUROI), "rtMin"] }
     # rtMax (max found peak +5% of ROI)
-    rtMaxUROI <- unname(vapply(annotationTable(outAnnotation,"rtMax"), max,
+    rtMaxUROI <- unname(vapply(foundLimits$rtMax, max,
         na.rm = TRUE, FUN.VALUE = numeric(1)))
     rtMaxUROI <- rtMaxUROI + rtMargin
     if (sum(is.infinite(rtMaxUROI)) != 0) {
@@ -1343,7 +1372,7 @@ annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
         rtMaxUROI[is.infinite(rtMaxUROI)] <-
             outAnnotation@ROI[is.infinite(rtMaxUROI), "rtMax"] }
     # mzMin
-    mzMinUROI <- unname(vapply(annotationTable(outAnnotation,"mzMin"), min,
+    mzMinUROI <- unname(vapply(foundLimits$mzMin, min,
         na.rm = TRUE, FUN.VALUE = numeric(1)))
     if (sum(is.infinite(mzMinUROI)) != 0) {
         if (verbose) {
@@ -1351,7 +1380,7 @@ annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
         mzMinUROI[is.infinite(mzMinUROI)] <-
             outAnnotation@ROI[is.infinite(mzMinUROI), "mzMin"] }
     # mzMax
-    mzMaxUROI <- unname(vapply(annotationTable(outAnnotation,"mzMax"), max,
+    mzMaxUROI <- unname(vapply(foundLimits$mzMax, max,
         na.rm = TRUE, FUN.VALUE = numeric(1)))
     if (sum(is.infinite(mzMaxUROI)) != 0) {
         if (verbose) {
@@ -1364,7 +1393,10 @@ annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
     outAnnotation@uROI[, "rtMax"] <- pmin(rtMaxUROI, roi$rtMax)
     outAnnotation@uROI[, "mzMin"] <- pmax(mzMinUROI, roi$mzMin)
     outAnnotation@uROI[, "mzMax"] <- pmin(mzMaxUROI, roi$mzMax)
-    outAnnotation@uROI[, c("rt", "mz")] <- outAnnotation@ROI[,c("rt", "mz")]
+    # expected rt and mz of existing uROI are kept (e.g. corrected rt)
+    if (!outAnnotation@uROIExist) {
+        outAnnotation@uROI[, c("rt", "mz")] <- roi[, c("rt", "mz")]
+    }
     # set uROIExist
     outAnnotation@uROIExist <- TRUE
 
@@ -1372,11 +1404,12 @@ annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
 }
 # annotationParamsDiagnostic for FIR
 annotationParamsDiagnostic_FIR <- function(outAnnotation, verbose) {
+    foundLimits <- annotationParamsDiagnostic_limits(outAnnotation)
     if (verbose) { message('FIR will be calculated as the median of',
                         ' found \"rtMin\",\"rtMax\",\"mzMin\",\"mzMax\"') }
 
     # rtMin
-    rtMinFIR <- unname(vapply(annotationTable(outAnnotation, "rtMin"),
+    rtMinFIR <- unname(vapply(foundLimits$rtMin,
         stats::median, na.rm = TRUE, FUN.VALUE = numeric(1)))
     if (sum(is.na(rtMinFIR)) != 0) {
         if (verbose) {
@@ -1386,7 +1419,7 @@ annotationParamsDiagnostic_FIR <- function(outAnnotation, verbose) {
             outAnnotation@uROI[is.na(rtMinFIR), "rtMin"] }
 
     # rtMax
-    rtMaxFIR <- unname(vapply(annotationTable(outAnnotation, "rtMax"),
+    rtMaxFIR <- unname(vapply(foundLimits$rtMax,
         stats::median, na.rm = TRUE, FUN.VALUE = numeric(1)))
     if (sum(is.na(rtMaxFIR)) != 0) {
         if (verbose) {
@@ -1396,7 +1429,7 @@ annotationParamsDiagnostic_FIR <- function(outAnnotation, verbose) {
             outAnnotation@uROI[is.na(rtMaxFIR), "rtMax"] }
 
     # mzMin
-    mzMinFIR <- unname(vapply(annotationTable(outAnnotation, "mzMin"),
+    mzMinFIR <- unname(vapply(foundLimits$mzMin,
         stats::median, na.rm = TRUE, FUN.VALUE = numeric(1)))
     if (sum(is.na(mzMinFIR)) != 0) {
         if (verbose) {
@@ -1405,7 +1438,7 @@ annotationParamsDiagnostic_FIR <- function(outAnnotation, verbose) {
             outAnnotation@uROI[is.na(mzMinFIR), "mzMin"] }
 
     # mzMax
-    mzMaxFIR <- unname(vapply(annotationTable(outAnnotation, "mzMax"),
+    mzMaxFIR <- unname(vapply(foundLimits$mzMax,
         stats::median, na.rm = TRUE, FUN.VALUE = numeric(1)))
     if (sum(is.na(mzMaxFIR)) != 0) {
         if (verbose) {
@@ -2044,7 +2077,8 @@ setGeneric("resetAnnotation",
 #' @param spectraMetadata NULL or a data.frame of sample metadata, with samples
 #' as row and metadata as columns
 #' @param uROIExist NULL or a logical stating if uROI have been set
-#' @param useUROI NULL or a logical stating if uROI are to be used
+#' @param useUROI NULL or a logical stating if uROI are to be used. If NULL, the
+#' previous value is kept, or uROI are used if new compounds or uROI are set
 #' @param useFIR NULL or a logical stating if FIR are to be used
 #' @param verbose (bool) If TRUE message progress
 #' @param ... Additional slots and values to set when resetting the object
@@ -2125,12 +2159,12 @@ setMethod("resetAnnotation", "peakPantheRAnnotation",
     .spectraMetadata <- resSpectra$spectraMetadata
 
     # uROIExist
-    .uROIExist <- resetAnnot_uROIExist(uROIExist, targetFeatTable,
+    .uROIExist <- resetAnnot_uROIExist(uROIExist, targetFeatTable, uROI,
                                         previousAnnotation, verbose)
 
     # useUROI, useFIR
     resUSE <- resetAnnot_useUROIuseFIR(useUROI, useFIR, targetFeatTable,
-                                        previousAnnotation, verbose)
+                                        uROI, previousAnnotation, verbose)
     .useUROI <- resUSE$useUROI
     .useFIR <- resUSE$useFIR
 
@@ -2143,7 +2177,7 @@ setMethod("resetAnnotation", "peakPantheRAnnotation",
         targetFeatTable = .targetFeatTable, uROI = .uROI, FIR = .FIR,
         cpdMetadata = .cpdMetadata, spectraMetadata = .spectraMetadata,
         uROIExist = .uROIExist, useUROI = .useUROI, useFIR = .useFIR,
-        isAnnotated = .isAnnotated, .deprecationSilent = TRUE, ...)
+        isAnnotated = .isAnnotated, ...)
 })
 # resetAnnotation targetFeatTable (cpdID, cpdName, ROI), uROI, FIR, cpdMetadata
 resetAnnot_targetFeatTable_uROI_FIR_cpdMeta <- function(previousAnnotation,
@@ -2309,11 +2343,19 @@ resetAnnot_spectraPathMetadata <- function(previousAnnotation, spectraPaths,
                 spectraMetadata = .spectraMetadata))
 }
 # resetAnnotation uROIExist
-resetAnnot_uROIExist <- function(uROIExist, targetFeatTable, previousAnnotation,
-                                verbose) {
+# (NULL lets the constructor set the value from uROI)
+resetAnnot_uROIExist <- function(uROIExist, targetFeatTable, uROI,
+                                previousAnnotation, verbose) {
     if (all(is.null(uROIExist))) {
         # previous values cannot be used if targetFeatTable is changed
-        if (all(is.null(targetFeatTable))) {
+        if (all(is.null(targetFeatTable)) && !all(is.null(uROI))) {
+            # new uROI, do not reuse the old value
+            .uROIExist <- NULL
+            if (verbose) {
+                message('  New \"uROI\" value set, \"uROIExist\" set to ',
+                        'default')
+            }
+        } else if (all(is.null(targetFeatTable))) {
             # previous values
             .uROIExist <- uROIExist(previousAnnotation)
             if (verbose) {
@@ -2321,7 +2363,7 @@ resetAnnot_uROIExist <- function(uROIExist, targetFeatTable, previousAnnotation,
             }
         } else {
             # Do not reuse old values if we change the compounds
-            .uROIExist <- FALSE
+            .uROIExist <- NULL
             if (verbose) {
                 message('  Targeted compounds changed, previous ',
                             '\"uROIExist\" cannot be kept and set to default')
@@ -2337,12 +2379,19 @@ resetAnnot_uROIExist <- function(uROIExist, targetFeatTable, previousAnnotation,
     return(.uROIExist)
 }
 # resetAnnotation useUROI, useFIR
-resetAnnot_useUROIuseFIR <- function(useUROI, useFIR, targetFeatTable,
+# (NULL lets the constructor set the value from uROI)
+resetAnnot_useUROIuseFIR <- function(useUROI, useFIR, targetFeatTable, uROI,
                                     previousAnnotation, verbose){
     # useUROI
     if (all(is.null(useUROI))) {
         # previous values cannot be used if targetFeatTable is changed
-        if (all(is.null(targetFeatTable))) {
+        if (all(is.null(targetFeatTable)) && !all(is.null(uROI))) {
+            # new uROI, do not reuse the old value
+            .useUROI <- NULL
+            if (verbose) {
+                message('  New \"uROI\" value set, \"useUROI\" set to default')
+            }
+        } else if (all(is.null(targetFeatTable))) {
             # previous values
             .useUROI <- useUROI(previousAnnotation)
             if (verbose) {
@@ -2350,7 +2399,7 @@ resetAnnot_useUROIuseFIR <- function(useUROI, useFIR, targetFeatTable,
             }
         } else {
             # Do not reuse old values if we change the compound
-            .useUROI <- FALSE
+            .useUROI <- NULL
             if (verbose) {
                 message('  Targeted compounds changed, previous ',
                             '\"useUROI\" cannot be kept and set to default')
@@ -2478,7 +2527,9 @@ setGeneric("retentionTimeCorrection",
 #' outliers during retention time correction
 #' @param rtWindowWidth (numeric) full width in seconds
 #' of the retention time window defined around the corrected retention time
-#' value for each compound
+#' value for each compound. The window is clamped to the compound ROI (the
+#' extraction / cache envelope). A corrected window that does not overlap the
+#' ROI is not applied (warning) and the compound is treated as not corrected
 #' @param diagnostic (bool) If TRUE returns diagnostic plots (specific to each
 #' correction method)
 #' @return (list) containing entries `annotation`, with the new and retention
@@ -2553,8 +2604,6 @@ setMethod("retentionTimeCorrection", "peakPantheRAnnotation",
 
     referenceTable <- featureInformation$referenceTable
     targetFeatTable <- featureInformation$targetFeatTable
-    newAnnotation <- rtCorrection_prepareAnnotation(newAnnotation,
-        targetFeatTable, rtWindowWidth)
     referenceTable <-  referenceTable[!is.na(referenceTable$rt_dev_sec), ]
 
     correctedRtTable  <-
@@ -2563,17 +2612,10 @@ setMethod("retentionTimeCorrection", "peakPantheRAnnotation",
             referenceTable, method,
             params, robust)
 
-    # Only compounds with measured rt_dev_sec can be adjusted
-    newAnnotation@uROI[!is.na(targetFeatTable$rt_dev_sec), "rtMin"] <-
-        correctedRtTable$correctedRt - (rtWindowWidth/2)
-    newAnnotation@uROI[!is.na(targetFeatTable$rt_dev_sec), "rtMax"] <-
-        correctedRtTable$correctedRt + (rtWindowWidth/2)
-    newAnnotation@uROI[!is.na(targetFeatTable$rt_dev_sec), "rt"] <-
-        correctedRtTable$correctedRt
-    newAnnotation@FIR[!is.na(targetFeatTable$rt_dev_sec), "rtMin"] <-
-        correctedRtTable$correctedRt - (rtWindowWidth/2)
-    newAnnotation@FIR[!is.na(targetFeatTable$rt_dev_sec), "rtMax"] <-
-        correctedRtTable$correctedRt + (rtWindowWidth/2)
+    # Only compounds with measured rt_dev_sec can be adjusted; corrected
+    # windows are clamped to ROI
+    newAnnotation <- rtCorrection_applyWindows(newAnnotation, targetFeatTable,
+        correctedRtTable, rtWindowWidth)
 
     if (isTRUE(diagnostic)) {
         rtAdjustmentPlot <-
@@ -2613,11 +2655,17 @@ rtCorrection_prepareTargetFeatTable <- function(newAnnotation,
     rt_dev_secMatrix <- annotationTable(newAnnotation,"rt_dev_sec")
     rt_dev_sec_mean <- unname(vapply(rt_dev_secMatrix, mean, na.rm=TRUE,
     FUN.VALUE = numeric(1)))
-    # If uROI exists and useROI was set to true, use that value as original RT,
-    # otherwise the "theoretical rt" is taken from ROI
+    # The original RT is the one the deviations were measured against
+    # (measured rt - rt_dev_sec). It is not read from uROI, which an earlier
+    # correction may have moved already: the drift would be added twice
+    rt_expected <- unname(colMeans(
+        annotationTable(newAnnotation, "rt") - rt_dev_secMatrix, na.rm=TRUE))
+    # compounds never measured keep the rt of the window in use
     if (newAnnotation@uROIExist & newAnnotation@useUROI) {
-        rt_expected <- newAnnotation@uROI[, "rt"]
-    } else { rt_expected <- newAnnotation@ROI[, "rt"] }
+        rt_window <- newAnnotation@uROI[, "rt"]
+    } else { rt_window <- newAnnotation@ROI[, "rt"] }
+    notMeasured <- is.na(rt_expected)
+    rt_expected[notMeasured] <- rt_window[notMeasured]
 
     targetFeatTable <- data.frame(cpdID=newAnnotation@cpdID,
             cpdName=newAnnotation@cpdName, rt=rt_expected,
@@ -2647,25 +2695,59 @@ rtCorrection_prepareAnnotation <-function(newAnnotation, targetFeatTable,
                                     rtWindowWidth) {
 
     if  (isFALSE(newAnnotation@useUROI)) {
-        newAnnotation@uROI[is.na(targetFeatTable$rt_dev_sec), "rt"] <-
-        newAnnotation@ROI[is.na(targetFeatTable$rt_dev_sec), "rt"]
-        newAnnotation@uROI[is.na(targetFeatTable$rt_dev_sec), "rtMin"] <-
-        newAnnotation@uROI[is.na(targetFeatTable$rt_dev_sec), "rt"] -
-        (rtWindowWidth/2)
-        newAnnotation@uROI[is.na(targetFeatTable$rt_dev_sec), "rtMax"] <-
-        newAnnotation@uROI[is.na(targetFeatTable$rt_dev_sec), "rt"] +
-        (rtWindowWidth/2)
-        newAnnotation@FIR[is.na(targetFeatTable$rt_dev_sec), "rtMin"] <-
-        newAnnotation@uROI[is.na(targetFeatTable$rt_dev_sec), "rt"] -
-        (rtWindowWidth/2)
-        newAnnotation@FIR[is.na(targetFeatTable$rt_dev_sec), "rtMax"] <-
-        newAnnotation@uROI[is.na(targetFeatTable$rt_dev_sec), "rt"] +
-        (rtWindowWidth/2)
+        # window around the ROI rt, clamped to ROI (ROI bounds if rt is NA)
+        idx <- is.na(targetFeatTable$rt_dev_sec)
+        roi <- newAnnotation@ROI[idx, ]
+        newRtMin <- pmax(roi$rt - (rtWindowWidth/2), roi$rtMin, na.rm=TRUE)
+        newRtMax <- pmin(roi$rt + (rtWindowWidth/2), roi$rtMax, na.rm=TRUE)
+        newAnnotation@uROI[idx, "rt"] <- roi$rt
+        newAnnotation@uROI[idx, "rtMin"] <- newRtMin
+        newAnnotation@uROI[idx, "rtMax"] <- newRtMax
+        newAnnotation@FIR[idx, "rtMin"] <- newRtMin
+        newAnnotation@FIR[idx, "rtMax"] <- newRtMax
     }
-        # set uROIExist to TRUE
+    # set uROIExist to TRUE
     # after corrrection useUROI is TRUE as corrected info is updated there
     newAnnotation@uROIExist <- TRUE
     newAnnotation@useUROI <- TRUE
+    return(newAnnotation)
+}
+
+# Helper functions for the retentionTimeCorrection method
+# Write the corrected rt windows to uROI and FIR, clamped to ROI (the
+# extraction / cache envelope). A corrected window with no overlap with its ROI
+# is not applied: the compound is handled as one that could not be corrected
+rtCorrection_applyWindows <- function(newAnnotation, targetFeatTable,
+                                    correctedRtTable, rtWindowWidth) {
+
+    corrected <- which(!is.na(targetFeatTable$rt_dev_sec))
+    newRtMin <- correctedRtTable$correctedRt - (rtWindowWidth/2)
+    newRtMax <- correctedRtTable$correctedRt + (rtWindowWidth/2)
+    roiRtMin <- newAnnotation@ROI[corrected, "rtMin"]
+    roiRtMax <- newAnnotation@ROI[corrected, "rtMax"]
+
+    # corrected windows fully outside ROI cannot be integrated from ROI data
+    outsideROI <- ((newRtMax <= roiRtMin) | (newRtMin >= roiRtMax)) %in% TRUE
+    if (any(outsideROI)) {
+        warning("The corrected retention time window does not overlap the ",
+            "ROI and will not be applied for the following compounds: ",
+            paste(targetFeatTable$cpdID[corrected[outsideROI]],
+                collapse=", "))
+        targetFeatTable$rt_dev_sec[corrected[outsideROI]] <- NA
+    }
+    newAnnotation <- rtCorrection_prepareAnnotation(newAnnotation,
+        targetFeatTable, rtWindowWidth)
+
+    # clamp each edge to ROI
+    keep <- corrected[!outsideROI]
+    newRtMin <- pmax(newRtMin, roiRtMin, na.rm=TRUE)[!outsideROI]
+    newRtMax <- pmin(newRtMax, roiRtMax, na.rm=TRUE)[!outsideROI]
+    newAnnotation@uROI[keep, "rtMin"] <- newRtMin
+    newAnnotation@uROI[keep, "rtMax"] <- newRtMax
+    newAnnotation@uROI[keep, "rt"] <-
+        correctedRtTable$correctedRt[!outsideROI]
+    newAnnotation@FIR[keep, "rtMin"] <- newRtMin
+    newAnnotation@FIR[keep, "rtMax"] <- newRtMax
     return(newAnnotation)
 }
 

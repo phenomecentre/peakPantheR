@@ -122,10 +122,6 @@ output$annotationStatisticsTable <- renderUI ({
 ## Run the update to uROI/FIR
 observeEvent(input$goDiagnosticUpdateUROIFIR, {
   ann <- values$annotation
-  # annotationParamsDiagnostic skips uROI when @uROIExist is TRUE and
-  # skips FIR when @useFIR is TRUE.  Reset both so it always recalculates.
-  ann@uROIExist <- FALSE
-  ann@useFIR    <- FALSE
   updated_annotation <- peakPantheR::annotationParamsDiagnostic(ann,
                                                                 verbose = TRUE)
   values$annotation <- updated_annotation
@@ -171,8 +167,6 @@ observeEvent(values$suggestTrigger, ignoreInit = TRUE, {
     names(values$featNmeList)[values$featNmeList == input$plotFeatDiag]))
   if (length(cpdNb) != 1L || is.na(cpdNb) || cpdNb < 1) return()
   tmpAnn <- values$annotation
-  tmpAnn@uROIExist <- FALSE
-  tmpAnn@useFIR    <- FALSE
   suggested <- peakPantheR::annotationParamsDiagnostic(tmpAnn,
                                                        verbose = FALSE)
   values$rtBackup <- list(
@@ -969,19 +963,29 @@ observeEvent(input$applyRtCorrection, {
     return()
   }
   mask <- !is.na(tft$rt_dev_sec)
-  ann <- peakPantheR:::rtCorrection_prepareAnnotation(
-    ann, tft, rtWW)
-  ann@uROI[mask, "rt"]    <- ct$correctedRt
-  ann@uROI[mask, "rtMin"] <- ct$correctedRt - (rtWW / 2)
-  ann@uROI[mask, "rtMax"] <- ct$correctedRt + (rtWW / 2)
-  ann@FIR[mask, "rtMin"]  <- ct$correctedRt - (rtWW / 2)
-  ann@FIR[mask, "rtMax"]  <- ct$correctedRt + (rtWW / 2)
+  # Same writer as retentionTimeCorrection(): corrected windows are clamped
+  # to @ROI (the extraction / cache envelope); a window with no overlap with
+  # its @ROI is not applied and is reported as a warning.
+  skippedMsg <- character()
+  ann <- withCallingHandlers(
+    peakPantheR:::rtCorrection_applyWindows(ann, tft, ct, rtWW),
+    warning = function(w) {
+      skippedMsg <<- c(skippedMsg, conditionMessage(w))
+      invokeRestart("muffleWarning")
+    })
   ann@uROIExist <- TRUE
   ann@useUROI   <- TRUE
   ann@useFIR    <- TRUE
   values$annotation <- ann
+  # compounds whose window was applied carry the corrected rt in @uROI
+  nApplied <- sum(abs(ann@uROI[mask, "rt"] - ct$correctedRt) < 1e-8,
+                  na.rm = TRUE)
+  if (length(skippedMsg) > 0) {
+    showNotification(paste(skippedMsg, collapse = " "),
+                     type = "warning", duration = 15)
+  }
   showNotification(
-    sprintf("RT correction applied to %d compounds.",
-            sum(mask)),
+    sprintf("RT correction applied to %d of %d compounds.",
+            nApplied, sum(mask)),
     type = "message")
 })

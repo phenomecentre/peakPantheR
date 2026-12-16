@@ -18,8 +18,10 @@ parameters as columns
 \description{
 \code{FIR} is the fallback integration window used when \code{useFIR = TRUE}
 and a peak fit fails inside \code{uROI}: the raw signal is integrated over
-\code{FIR} and the resulting row is flagged \code{is_filled = TRUE}
-Must satisfy \code{FIR \eqn{\subseteq} ROI}.
+\code{FIR} and the resulting row is flagged \code{is_filled = TRUE}.
+A \code{FIR} inside \code{ROI} is integrated from the cached
+\code{@dataPoints}; a \code{FIR} extending beyond \code{ROI} is read from
+the LC-MS files when the compound needs filling.
 }
 \examples{
 if(requireNamespace('faahKO')){

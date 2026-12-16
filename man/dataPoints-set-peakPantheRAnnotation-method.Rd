@@ -31,4 +31,13 @@ Other slots (\code{@ROI}, \code{@uROI}, \code{@FIR}, \code{@peakFit},
 replacement invalidates downstream state (e.g. existing \code{@peakFit}
 no longer corresponds to the new \code{@dataPoints}), the caller is
 responsible for clearing or refitting.
+
+The assigned data is taken to correspond to the current \code{@ROI} and is
+marked as such, so \code{peakPantheR_parallelAnnotation()} reuses it
+without reading the raw files. Data points outside the integration window
+are ignored at fit. Data previously extracted at other \code{ROI} bounds
+(e.g. taken from the object before its \code{@ROI} was changed) triggers a
+warning and is read again from disk at the next annotation. Data written
+directly to the slot (\code{object@dataPoints <- value}) is not marked and
+is always read again from disk.
 }

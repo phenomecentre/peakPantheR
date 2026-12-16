@@ -38,8 +38,11 @@
 #' and metadata as columns
 #' @param acquisitionTime A character vector of acquisition date-time (converted
 #' from POSIXct) or NA
-#' @param uROIExist A logical stating if uROI have been set
-#' @param useUROI A logical stating if uROI are to be used
+#' @param uROIExist NULL or a logical stating if uROI have been set. If NULL
+#' (default), TRUE when uROI are available without NA in their bounds
+#' @param useUROI NULL or a logical stating if uROI are to be used. If NULL
+#' (default), uROI are used when they exist; set to FALSE to integrate over the
+#' full ROI
 #' @param useFIR A logical stating if FIR are to be used
 #' @param TIC A numeric vector of TIC or NA, of length number of spectra files
 #' @param peakTables A list of peakTable data.frame, of length number of spectra
@@ -65,19 +68,9 @@ peakPantheRAnnotation <- function(spectraPaths = NULL,
         stringsAsFactors = FALSE),
     filepath = character(), cpdMetadata = data.frame(),
     spectraMetadata = data.frame(), acquisitionTime = character(),
-    uROIExist = FALSE, useUROI = FALSE, useFIR = FALSE, TIC = numeric(),
+    uROIExist = NULL, useUROI = NULL, useFIR = FALSE, TIC = numeric(),
     peakTables = list(), dataPoints = list(), peakFit = list(),
-    isAnnotated = FALSE, .deprecationSilent = FALSE) {
-
-    # Soft-deprecate user-facing `useUROI`: `@uROI` is now always the
-    # integration target once seeded from `@ROI`. Only warn when called from
-    # user code; internal rebuild paths (subset `[`, resetAnnotation) set
-    # `.deprecationSilent = TRUE` to avoid noise.
-    if (!missing(useUROI) && !isTRUE(.deprecationSilent)) {
-        message('Note: the "useUROI" argument is deprecated and will be ',
-                'removed in a future release. @uROI is always the integration ',
-                'window once seeded from @ROI.')
-    }
+    isAnnotated = FALSE) {
 
     # set spectra if spectraPaths is provided
     if (!is.null(spectraPaths)) {
@@ -94,16 +87,23 @@ peakPantheRAnnotation <- function(spectraPaths = NULL,
     # set compounds if targetFeatTable is provided
     if (!is.null(targetFeatTable)) {
         initTarg <- initialize_targetFeatTable(targetFeatTable, cpdMetadata,
-                                                FIR, uROI, uROIExist, useUROI)
+                                                FIR, uROI, uROIExist)
         cpdID <- initTarg$cpdID
         cpdName <- initTarg$cpdName
         cpdMetadata <- initTarg$cpdMeta
         ROI <- initTarg$ROI
         FIR <- initTarg$FIR
         uROI <- initTarg$uROI
-        uROIExist <- initTarg$uROIExist
-        useUROI <- initTarg$useUROI }
-    
+        uROIExist <- initTarg$uROIExist }
+
+    # uROI are used whenever they exist, unless stated otherwise
+    if (is.null(uROIExist)) { uROIExist <- initialize_uROIExist(uROI) }
+    if (is.null(useUROI)) { useUROI <- isTRUE(uROIExist) }
+
+    # dataPoints supplied without a stamp are taken to correspond to ROI
+    if (length(dataPoints) != 0) {
+        dataPoints <- cache_stampAssigned(dataPoints, ROI) }
+
     # set the final values
     new("peakPantheRAnnotation", cpdID = cpdID, cpdName = cpdName, ROI = ROI,
         FIR = FIR, uROI = uROI, filepath = filepath, cpdMetadata = cpdMetadata,
@@ -162,9 +162,17 @@ initialize_spectraPaths <- function(spectraPaths, acquisitionTime, TIC,
                 pkTab=peakTables, dataPt=dataPoints, pkFit=peakFit,
                 specMeta=spectraMetadata))
 }
+# uROI exist if there are compounds and no NA in the bounds (rt, mz can be NA)
+initialize_uROIExist <- function(uROI) {
+    bounds <- c("rtMin", "rtMax", "mzMin", "mzMax")
+    # malformed uROI are reported by validObject()
+    if (!is.data.frame(uROI) || !all(bounds %in% colnames(uROI))) {
+        return(FALSE) }
+    return((nrow(uROI) != 0) && !anyNA(uROI[, bounds]))
+}
 # Set using targetFeatTable
 initialize_targetFeatTable <- function(targetFeatTable, cpdMetadata, FIR, uROI,
-                                        uROIExist, useUROI){
+                                        uROIExist){
     # check targetFeatTable
     initialize_checkTargetFeatTable(targetFeatTable)
 
@@ -193,11 +201,10 @@ initialize_targetFeatTable <- function(targetFeatTable, cpdMetadata, FIR, uROI,
     if (dim(uROI)[1] != nbCompound) {
         uROI <- ROI
         uROIExist <- TRUE
-        useUROI <- TRUE
     }
 
     return(list(cpdID=cpdID, cpdName=cpdName, cpdMeta=cpdMetadata, ROI=ROI,
-                FIR=FIR, uROI=uROI, uROIExist=uROIExist, useUROI=useUROI))
+                FIR=FIR, uROI=uROI, uROIExist=uROIExist))
 }
 # Check targetFeatTable input
 initialize_checkTargetFeatTable <- function(targetFeatTable) {

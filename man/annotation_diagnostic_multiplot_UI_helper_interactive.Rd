@@ -27,6 +27,17 @@ annotation_diagnostic_multiplot_UI_helper_interactive(
 
 \item{splColrColumn}{(str or NULL) spectraMetadata column for colouring}
 
+\item{splMode}{(str) how the \code{splNum} samples to display are chosen:
+\code{"sequential"} (default) takes them evenly spaced along the sample
+order, \code{"random"} draws them at random}
+
+\item{splFilterCol}{(str or NULL) spectraMetadata column used to restrict
+the samples that can be displayed. If NULL (default) or \code{"None"}
+all samples are eligible}
+
+\item{splFilterLevels}{(vector or NULL) values of \code{splFilterCol} to
+keep; only samples with one of these values are eligible for display}
+
 \item{source}{(str or NULL) plotly event source id (for
 \code{plotly::event_data})}
 

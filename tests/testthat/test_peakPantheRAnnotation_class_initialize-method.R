@@ -437,7 +437,7 @@ test_that('initialize with targetFeatTable', {
   expect_true(is.character(uROIAnnotation@acquisitionTime))
   expect_equal(length(uROIAnnotation@acquisitionTime), 0)
   expect_true(uROIAnnotation@uROIExist) 
-  expect_false(uROIAnnotation@useUROI)
+  expect_true(uROIAnnotation@useUROI)
   expect_false(uROIAnnotation@useFIR)
   expect_true(is.numeric(uROIAnnotation@TIC))
   expect_equal(length(uROIAnnotation@TIC), 0)
@@ -518,22 +518,4 @@ test_that('initialize with targetFeatTable', {
   wrongDF9        <- input_targetFeatTable
   wrongDF9$mzMax  <- c('notNumeric', 'notNumeric')
   expect_error(peakPantheRAnnotation(targetFeatTable=wrongDF9), 'mzMax must be numeric')
-})
-
-
-test_that('passing useUROI emits a deprecation message', {
-    tft <- data.frame(matrix(vector(), 2, 8, dimnames=list(c(),
-        c("cpdID", "cpdName", "rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax"))),
-        stringsAsFactors=FALSE)
-    tft[1,] <- c("ID-1", "Cpd 1", 1., 2., 3., 4., 5., 6.)
-    tft[2,] <- c("ID-2", "Cpd 2", 1., 2., 3., 4., 5., 6.)
-    tft[,3:8] <- sapply(tft[,3:8], as.numeric)
-
-    expect_message(
-        peakPantheRAnnotation(targetFeatTable = tft, useUROI = TRUE),
-        regexp = '"useUROI" argument is deprecated')
-
-    # not passed: no deprecation
-    res <- evaluate_promise(peakPantheRAnnotation(targetFeatTable = tft))
-    expect_false(any(grepl('deprecated', res$messages)))
 })

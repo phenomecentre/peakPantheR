@@ -74,15 +74,20 @@ compound.
 - **`@ROI`** — Acts as a broader EIC _extraction envelope_. Defines what is
 read from the raw file into `@dataPoints`. The initial data read will then be
 stored in subsequent fits, and re-used to avoid intensive data I/O.
-Widening `@ROI` invalidates the cache and forces reading from the LC-MS
-files on the next annotation.
+Changing the `@ROI` bounds of a compound (moved, narrowed or widened)
+invalidates its cached data: its window is read again from the LC-MS files
+on the next annotation.
 - **`@uROI`** — _integration window_. What `findTargetFeatures` searches
 within. This slot will be updated by the user when reviewing the integration
-boundaries and refitting. Must satisfy `uROI ⊆ ROI` so refits used the cached
-data.
+boundaries and refitting. A `uROI` inside `ROI` is refitted from the cached
+data. If a `uROI` in use is not contained in `ROI`, the `ROI` of that
+compound is set to its `uROI` and the window is read again from the LC-MS
+files.
 - **`@FIR`** — _fallback integration window_. When `useFIR = TRUE` and a
 fit fails inside `@uROI`, the raw signal is integrated over `@FIR` and the
-resulting row is flagged `is_filled = TRUE`. Must satisfy `FIR ⊆ ROI`.
+resulting row is flagged `is_filled = TRUE`. A `FIR` inside `ROI` is
+integrated from the cached data; a `FIR` extending beyond `ROI` is read from
+the LC-MS files for the compounds that need filling.
 
 There are also two related switches:
 
@@ -90,6 +95,18 @@ There are also two related switches:
 as `NA`; `useFIR = TRUE` produces filled rows via numerical integration of the `@FIR`.
 - `@useUROI` should be kept as `TRUE` after the initial data read and is
 scheduled for deprecation.
+
+## Refitting an annotated object
+Calling `peakPantheR_parallelAnnotation()` on an already annotated object
+reuses the EIC data stored in `@dataPoints` and does not read the raw files,
+which makes the review cycle (adjust `uROI` / `FIR`, refit, inspect) faster.
+`uROI` and `FIR` can be modified with the accessors, with
+`peakPantheR_updateAnnotationParamsCSV()` or in the graphical interface. Each
+cached EIC records the _RT_ / _m/z_ window it was read at (an
+`extractionBounds` attribute); it is reused when that window equals the
+current `@ROI` of the compound, otherwise only this compound is read again
+from the raw file, which must then be accessible. For a file served from the
+cache the previous `TIC` and acquisition time are kept. 
 
 
 # Parallel Annotation Concept
@@ -122,7 +139,7 @@ fallback integration regions (FIR), with all samples
     + for each file, detect features in each uROI and keep highest intensity
     + determine peak statistics for each feature
     + integrate FIR when no peaks are found
-    + store results + EIC for each uROI
+    + store results for each uROI + EIC for each ROI
 7. summary statistics:
     + plot EICs, apex and peakwidth evolution
     + compare first and second pass
@@ -381,6 +398,9 @@ The returned `peakPantheRAnnotation` object contains the same `uROI` and `FIR`
 parameters (`rt`, `rtMin` and `rtMax`) are replaced by the adjusted values. 
 The `rtMax` and `rtMin` are set as the corrected `rt` value plus or minus half 
 the value passed to the `rtWindowWidth` argument, respectively. 
+This window is clamped to the compound `ROI`, so it never extends beyond the
+extracted data; a corrected window that does not overlap the `ROI` is not
+applied (a warning lists the compounds concerned).
 `useUROI` is also set to TRUE.
 To continue with the workflow, simply set a new annotation object with the 
 fit parameters established by `retentionTimeCorrection()` and call 

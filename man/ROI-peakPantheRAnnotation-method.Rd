@@ -17,9 +17,10 @@ parameters as columns
 }
 \description{
 \code{ROI} is the extraction envelope: defines what is read from disk
-into \code{@dataPoints} and acts as the cache key. Widening \code{ROI}
-triggers re-read of LC-MS data on the next
-'\code{peakPantheR_parallelAnnotation} call. Narrowing the integration
+into \code{@dataPoints} and acts as the cache key. Changing the \code{ROI}
+bounds of a compound (moved, narrowed or widened) triggers a re-read of its
+window from the LC-MS files on the next
+\code{peakPantheR_parallelAnnotation} call. Narrowing the integration
 window for a refit should be done on \code{uROI} instead.
 }
 \examples{

@@ -9,6 +9,19 @@
 #' processing. If the processing of a file fails (file does not exist or error
 #' during execution) the sample is removed from the outputed object.
 #'
+#' When the object is already annotated, the EIC data stored in
+#' \code{@dataPoints} is reused and the raw files are not read: a compound is
+#' served from this cache when its data was extracted at its current
+#' \code{@ROI} bounds, otherwise only its window is read from the raw file
+#' (which must then be accessible). \code{@uROI} and \code{@FIR} can be
+#' modified between runs without triggering a read as long as they stay
+#' inside \code{@ROI}. If \code{useUROI} is TRUE and a \code{uROI} is not
+#' contained in its \code{ROI}, the \code{ROI} of that compound is set to its
+#' \code{uROI} in the returned object and the window is read again. A
+#' \code{FIR} extending beyond \code{ROI} is read from the raw file for the
+#' compounds that need filling. For a file served from the cache the previous
+#' \code{@TIC} and \code{@acquisitionTime} are kept.
+#'
 #' @param object (peakPantheRAnnotation) Initialised peakPantheRAnnotation
 #' object defining the samples to process and compounds to target. The slots
 #' \code{useUROI} and \code{useFIR} controls if uROI must be used and FIR
@@ -18,7 +31,9 @@
 #' @param nCores (int) Number of cores to use for parallelisation. Default 1 for
 #' no parallelisation.
 #' @param getAcquTime (bool) If TRUE will extract sample acquisition date-time
-#' from the mzML metadata (the additional file access will impact run time)
+#' from the mzML metadata (the additional file access will impact run time).
+#' Not extracted for a file served from cached \code{@dataPoints}: the
+#' previous value is kept
 #' @param centroided (bool) use TRUE if the data is centroided, used by
 #' \code{\link[MSnbase]{readMSData}} when reading the raw data files
 #' @param curveModel (str) specify the peak-shape model to fit,
@@ -179,21 +194,20 @@ peakPantheR_parallelAnnotation <- function(object, BPPARAM=NULL, nCores = 1,
         # fall through to the standard full-width path unchanged.
     }
 
+    # A uROI asked outside of ROI becomes the new ROI (extraction envelope)
+    object <- parallelAnnotation_syncROI(object, verbose)
+
     # Check inputs, Initialise variables and outputs
     initRes    <- parallelAnnotation_init(object, BPPARAM, nCores, verbose)
     file_paths<-initRes$file_paths; targetFeatTable<-initRes$targetFeatTable
     cacheROI <- initRes$cacheROI
     input_FIR  <- initRes$input_FIR; BPPARAMObject <- initRes$BPPARAMObject
 
-    # Build per-file cache descriptor (from @dataPoints) when the input is
-    # already annotated and cached data is well-shaped. Validation uses
-    # cacheROI (= @ROI), which is the cache envelope.
+    # Per-file cache entries: the single place deciding if a file is served
+    # from @dataPoints (validated against cacheROI = @ROI) or read from disk.
+    # Each entry also carries the prior @TIC / @acquisitionTime of the file.
     cacheList <- build_parallelAnnotation_cache(object, cacheROI,
         verbose)
-    # Hit mask: cache entries that skipped disk I/O; used by process() to keep
-    # the prior @TIC[i] / @acquisitionTime[i] instead of overwriting with NA
-    cacheHit <- vapply(cacheList,
-        function(ce) !is.null(ce$dataPoints), logical(1))
 
     # Manage worker lifecycle at the top level, alongside BPPARAM creation
     started_here <- !BiocParallel::bpisup(BPPARAMObject)
@@ -217,8 +231,7 @@ peakPantheR_parallelAnnotation <- function(object, BPPARAM=NULL, nCores = 1,
                     BPPARAM=BPPARAMObject)
 
     # Collect, process and reorder results
-    res <- parallelAnnotation_process(allFilesRes, object, verbose,
-        cacheHit = cacheHit)
+    res <- parallelAnnotation_process(allFilesRes, object, verbose)
     outObject <- res$outObject; fail_table <- res$fail_table
 
     ## check validity and exit
@@ -274,7 +287,8 @@ parallelAnnotation_parallelHelper <- function(singleSpectraDataPath,
 targetFeatTable, inCacheROI=NULL, inFIR=NULL, inGetAcquTime=FALSE,
 centr=TRUE, curveModel='skewedGaussian', inVerbose=TRUE, cacheEntry=NULL,
 ...){
-    useCache <- !is.null(cacheEntry) && !is.null(cacheEntry$dataPoints)
+    # the cache decision is made once, in build_parallelAnnotation_cache()
+    useCache <- !is.null(cacheEntry$dataPoints)
     # Check input path exist or exit with error message (skip if cache hit)
     if (!useCache && !file.exists(singleSpectraDataPath)) {
         if (inVerbose) { message("Err","or file does not exist: ",
@@ -292,17 +306,21 @@ centr=TRUE, curveModel='skewedGaussian', inVerbose=TRUE, cacheEntry=NULL,
     # progress
     if (inVerbose) { message("----- ", file_name, " -----") }
     # try catch
-    # TIC and acquTime are not threaded via the cache: parallelAnnotation_process
-    # preserves @TIC[i] / @acquisitionTime[i] for cache-hit samples and only
-    # overwrites for cache misses (where singleFileSearch returns real values).
+    # peakPantheR_singleFileSearch() returns NA TIC / acquTime when it does not
+    # read the file; parallelAnnotation_wholeFileValues() completes them from
+    # the cache entry so the returned values are always the ones to store.
     result <- tryCatch({
         tmpResult <- peakPantheR::peakPantheR_singleFileSearch(singleSpectraDataPath,
             targetFeatTable, peakStatistic = TRUE, plotEICsPath = NA,
             getAcquTime = inGetAcquTime, FIR = inFIR, centroided = centr,
             curveModel = curveModel, verbose = inVerbose,
             cacheROI = inCacheROI,
-            cachedDataPoints = if (useCache) cacheEntry$dataPoints else NULL,
-            ...)
+            cachedDataPoints = cacheEntry$dataPoints, ...)
+        tmpResult <- parallelAnnotation_wholeFileValues(tmpResult, cacheEntry)
+        # stamp the returned data with the window it covers (the envelope)
+        tmpResult$ROIsDataPoint <- cache_setExtractionBounds(
+            tmpResult$ROIsDataPoint,
+            if (is.null(inCacheROI)) targetFeatTable else inCacheROI)
         # add failure status
         failureMsg <- NA
         names(failureMsg) <- singleSpectraDataPath
@@ -396,8 +414,7 @@ parallelAnnotation_init <- function(object, BPPARAM, nCores, verbose) {
 
 
 ## Collect, process and reorder results
-parallelAnnotation_process <- function(allFilesRes, object, verbose,
-    cacheHit = NULL) {
+parallelAnnotation_process <- function(allFilesRes, object, verbose) {
     # identify annotations that failed
     fail_status <- unlist(lapply(allFilesRes,
         function(x) {x$failure}), use.names = TRUE)
@@ -411,28 +428,17 @@ parallelAnnotation_process <- function(allFilesRes, object, verbose,
         message("----------------")
         message(sum(failures), " file(s) failed to process:\n",
             paste0(utils::capture.output(fail_table), collapse = "\n")) }
-    # Drop failed samples (and their cacheHit entries) in lockstep
-    if (!is.null(cacheHit)) { cacheHit <- cacheHit[!failures] }
     allFilesRes <- allFilesRes[!failures]
     # reshape the output object to match (remove failed samples)
     outObject <- object[!failures, ]
     # unlist result into final object (if there is a minimum of 1 file left)
     if (sum(!failures) > 0) {
-        # acquisitionTime: cache-hit rows keep prior value; misses use result
-        acq_new <- vapply(allFilesRes, function(x) {
+        # acquisitionTime and TIC (prior values of files served from the cache
+        # are already in the results, see parallelAnnotation_parallelHelper)
+        outObject@acquisitionTime <- vapply(allFilesRes, function(x) {
             as.character(x$acquTime)}, FUN.VALUE = character(1))
-        if (!is.null(cacheHit) && any(cacheHit)) {
-            acq_new[cacheHit] <- as.character(
-                outObject@acquisitionTime[cacheHit])
-        }
-        outObject@acquisitionTime <- acq_new
-        # TIC: same rule - preserve prior for cache hits
-        tic_new <- vapply(allFilesRes, function(x) {
-            x$TIC}, FUN.VALUE = numeric(1))
-        if (!is.null(cacheHit) && any(cacheHit)) {
-            tic_new[cacheHit] <- outObject@TIC[cacheHit]
-        }
-        outObject@TIC <- tic_new
+        outObject@TIC <- vapply(allFilesRes, function(x) {
+            as.numeric(x$TIC)}, FUN.VALUE = numeric(1))
         # peakTables (all columns but cpdID and cpdName)
         outObject@peakTables <- lapply(allFilesRes,
             function(x) {x$peakTable[, !names(x$peakTable) %in%
@@ -459,24 +465,110 @@ parallelAnnotation_process <- function(allFilesRes, object, verbose,
     return(list(outObject=outObject, fail_table=fail_table)) }
 
 
-# Per-file cache shape/staleness check. The cache is always stored at the
-# current extraction envelope (object@ROI), so the only things to verify are
-# that the list shape matches the expected number of compounds and that no
-# per-compound data.frame is NULL or empty (the latter is the test-suite
-# staleness signal when cached rows are cleared). Containment of the request
-# in the cache envelope is guaranteed by construction as long as @ROI is not
-# edited between runs; that unsupported case is documented in
-# build_parallelAnnotation_cache() and is the user's responsibility.
-cache_bounds_ok <- function(cachedDataPoints, cacheROI) {
-    if (is.null(cachedDataPoints)) { return(FALSE) }
-    if (length(cachedDataPoints) != nrow(cacheROI)) { return(FALSE) }
-    for (i in seq_len(nrow(cacheROI))) {
+# -----------------------------------------------------------------------------
+# Cache of extracted data (@dataPoints)
+#
+# Each compound's cached data.frame is stamped with the rt / mz window it was
+# extracted at (attribute "extractionBounds"). The cache of a compound is valid
+# when that stamp equals the bounds of its @ROI: the position of the data
+# points is never inspected, so sparse or empty data does not force a disk
+# read, while any change of the @ROI bounds does. Data without a stamp is not
+# valid and is read again.
+
+# Names of the bounds making an extraction window
+cache_boundsCols <- c("rtMin", "rtMax", "mzMin", "mzMax")
+
+
+# TRUE if a stamp equals a set of bounds (named numeric, cache_boundsCols)
+cache_stampMatches <- function(stamp, extBounds) {
+    if (!is.numeric(stamp) || !all(cache_boundsCols %in% names(stamp))) {
+        return(FALSE)
+    }
+    isTRUE(all(stamp[cache_boundsCols] == extBounds[cache_boundsCols]))
+}
+
+
+# Per-compound validity of the cached data of a file (a list of data.frame,
+# one per row of `extBounds`) against `extBounds` (the @ROI). Returns a
+# logical vector with one value per compound; all FALSE if the list is
+# missing or does not hold one entry per compound.
+cache_validCompounds <- function(cachedDataPoints, extBounds) {
+    nCpd <- nrow(extBounds)
+    if (!is.list(cachedDataPoints) || length(cachedDataPoints) != nCpd) {
+        return(rep(FALSE, nCpd))
+    }
+    boundsMat <- as.matrix(extBounds[, cache_boundsCols, drop = FALSE])
+    vapply(seq_len(nCpd), function(i) {
         df <- cachedDataPoints[[i]]
-        if (is.null(df) || !is.data.frame(df) || nrow(df) == 0) {
-            return(FALSE)
+        is.data.frame(df) &&
+            cache_stampMatches(attr(df, "extractionBounds", exact = TRUE),
+                                boundsMat[i, ])
+    }, FUN.VALUE = logical(1))
+}
+
+
+# Stamp each compound's data.frame with the window it covers (one row of
+# `extBounds` per compound). With onlyUnstamped = TRUE an existing stamp is
+# kept.
+cache_setExtractionBounds <- function(ROIsDataPoint, extBounds,
+                                        onlyUnstamped = FALSE) {
+    if (!is.list(ROIsDataPoint) || length(ROIsDataPoint) != nrow(extBounds)) {
+        return(ROIsDataPoint)
+    }
+    boundsMat <- as.matrix(extBounds[, cache_boundsCols, drop = FALSE])
+    for (i in seq_along(ROIsDataPoint)) {
+        df <- ROIsDataPoint[[i]]
+        if (!is.data.frame(df)) { next }
+        if (onlyUnstamped &&
+            !is.null(attr(df, "extractionBounds", exact = TRUE))) { next }
+        attr(ROIsDataPoint[[i]], "extractionBounds") <- boundsMat[i, ]
+    }
+    return(ROIsDataPoint)
+}
+
+
+# Stamp data assigned to @dataPoints by the user (constructor, `dataPoints<-`)
+# with the current ROI: assigning data states that it corresponds to the
+# object as it stands. Data already carrying a stamp keeps it; with
+# warnStale = TRUE a warning reports stamps that differ from the ROI (these
+# windows will be read from disk at the next annotation).
+cache_stampAssigned <- function(dataPoints, ROI, warnStale = FALSE) {
+    nStale <- 0
+    for (s in seq_along(dataPoints)) {
+        if (!is.list(dataPoints[[s]])) { next }
+        dataPoints[[s]] <- cache_setExtractionBounds(dataPoints[[s]], ROI,
+                                                    onlyUnstamped = TRUE)
+        if (warnStale && (length(dataPoints[[s]]) == nrow(ROI))) {
+            nStale <- nStale +
+                sum(!cache_validCompounds(dataPoints[[s]], ROI))
         }
     }
-    return(TRUE)
+    if (nStale > 0) {
+        warning("dataPoints: ", nStale, " compound window(s) were extracted ",
+            "at bounds that differ from the current ROI; they will be read ",
+            "again from disk at the next annotation")
+    }
+    return(dataPoints)
+}
+
+
+# When uROI is the integration window and is not contained in ROI, ROI (the
+# extraction envelope) becomes the uROI asked by the user. The cached data of
+# these compounds no longer matches ROI and is read again from disk.
+parallelAnnotation_syncROI <- function(object, verbose) {
+    if (!useUROI(object) || (nbCompounds(object) == 0)) { return(object) }
+    newROI <- object@uROI
+    defined <- rowSums(is.na(newROI[, cache_boundsCols, drop = FALSE])) == 0
+    outside <- defined & !.boundsContains(outer = object@ROI, inner = newROI)
+    if (any(outside)) {
+        cols <- c("rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax")
+        object@ROI[outside, cols] <- newROI[outside, cols]
+        if (verbose) {
+            message("  uROI is not contained in ROI for ", sum(outside),
+                " compound(s): ROI set to uROI, data will be read from disk")
+        }
+    }
+    return(object)
 }
 
 
@@ -523,6 +615,8 @@ parallelAnnotation_compoundSubset <- function(object, j, BPPARAM, nCores,
     full_out@peakTables <- new_pt
     full_out@peakFit <- new_pf
     full_out@dataPoints <- new_dp
+    # ROI rows of the refit compounds (changed when a uROI was not contained)
+    full_out@ROI[j, ] <- sub_out@ROI
 
     # TIC and acquisitionTime are whole-file quantities: take from sub_out
     full_out@TIC <- sub_out@TIC
@@ -564,35 +658,66 @@ resolve_compound_selector <- function(compounds, ids) {
 }
 
 
-# Build a per-file cache descriptor list. Each element is either a list with
-# $dataPoints (cache hit) or an empty list (cache miss / fall back to disk).
-# TIC and acquisitionTime are not included - parallelAnnotation_process
-# preserves the object's own @TIC[i] / @acquisitionTime[i] for cache hits.
-# Returns a list of length nbSamples(object).
+# Build the per-file cache entries: the single place deciding whether a file
+# is served from the cache or read from disk. Returns a list of length
+# nbSamples(object), each element a list with:
+#   $dataPoints  cached EIC data to reuse, one entry per compound, with NULL
+#                for the compounds whose window must be read from disk; or
+#                NULL when no compound can be reused (read the whole file)
+#   $TIC         prior @TIC of the file (NA if the object is not annotated)
+#   $acquTime    prior @acquisitionTime of the file (NA if not annotated)
+# TIC and acquisition time are whole-file values that a cached refit cannot
+# recompute; parallelAnnotation_wholeFileValues() uses the prior ones.
 #
-# The envelope for the cache is always `object@ROI`; this function trusts
-# that @ROI has not been edited since the cache was populated (the supported
-# pattern is to edit @uROI / @FIR for refits and leave @ROI alone). Direct
-# @ROI edits should be followed by `resetAnnotation()` to clear stale
-# @dataPoints - there's no way to detect that from the object alone.
+# The envelope for the cache is always `object@ROI`: a compound is reused when
+# the stamp of its cached data equals its @ROI bounds, see
+# cache_validCompounds(). Only the windows of the other compounds are read.
 build_parallelAnnotation_cache <- function(object, cacheROI, verbose){
     nFiles <- length(filepath(object))
     cacheList <- vector("list", nFiles)
-    for (i in seq_len(nFiles)) { cacheList[[i]] <- list() }
-
-    if (!isAnnotated(object)) { return(cacheList) }
-
-    dp_all <- object@dataPoints
+    annotated <- isAnnotated(object)
     anyHit <- FALSE
     for (i in seq_len(nFiles)) {
-        dp_i <- if (length(dp_all) >= i) dp_all[[i]] else NULL
-        if (cache_bounds_ok(dp_i, cacheROI)) {
-            cacheList[[i]] <- list(dataPoints = dp_i)
-            anyHit <- TRUE
+        entry <- list(dataPoints = NULL, TIC = NA_real_,
+                        acquTime = NA_character_)
+        if (annotated) {
+            entry$TIC <- object@TIC[i]
+            entry$acquTime <- object@acquisitionTime[i]
+            cachedDataPoints <- if (length(object@dataPoints) >= i) {
+                object@dataPoints[[i]] } else { NULL }
+            valid <- cache_validCompounds(cachedDataPoints, cacheROI)
+            if (any(valid)) {
+                cachedDataPoints[!valid] <- list(NULL)
+                entry$dataPoints <- cachedDataPoints
+                anyHit <- TRUE
+            }
+            if (verbose && !is.null(cachedDataPoints) && !all(valid)) {
+                message("  cached EIC data does not match ROI for ",
+                    sum(!valid), "/", length(valid), " window(s), reading ",
+                    "from disk: ", basename(filepath(object)[i]))
+            }
         }
+        cacheList[[i]] <- entry
     }
     if (verbose && anyHit) {
         message("  (reusing cached EIC data where valid)")
     }
     return(cacheList)
+}
+
+
+# Whole-file values (TIC, acquisition time) of a peakPantheR_singleFileSearch()
+# result, completed from the cache entry of the file:
+#   - TIC: the prior value when the file was served from the cache (not read)
+#   - acquTime: the prior value when none was obtained in this run (cache hit,
+#     getAcquTime = FALSE, or not available in the file)
+parallelAnnotation_wholeFileValues <- function(fileResult, cacheEntry) {
+    if (is.null(cacheEntry)) { return(fileResult) }
+    if (!is.null(cacheEntry$dataPoints)) {
+        fileResult$TIC <- cacheEntry$TIC
+    }
+    if (is.na(fileResult$acquTime) && !is.null(cacheEntry$acquTime)) {
+        fileResult$acquTime <- cacheEntry$acquTime
+    }
+    return(fileResult)
 }

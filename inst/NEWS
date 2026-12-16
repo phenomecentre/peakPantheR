@@ -1,19 +1,42 @@
 Changes in version 1.25.1 (2026-04-16)
-- Use `BiocParallel` instead of `doParallel` / `foreach`
-- Internal: decouple I/O from FIR integration; `integrateFIR()` now accepts pre-extracted signal (`FIR_data`) instead of a raw `OnDiskMSnExp` handle
-- Internal: reuse already-extracted ROI signal when FIR windows are contained within ROI bounds, avoiding a redundant raw-data read
-- `peakPantheR_parallelAnnotation()` reuses cached `@dataPoints`/`@TIC`/`@acquisitionTime` when re-annotating an already-annotated object, skipping per-file disk reads for re-fit workflows. Per-file fallback to disk when the cache is missing or malformed
-- New `peakPantheR_updateAnnotationParamsCSV()`: overlay ROI (and optionally uROI / FIR) from a CSV onto an existing `peakPantheRAnnotation`, preserving cached `@dataPoints` / `@TIC` / `@acquisitionTime` so the next `peakPantheR_parallelAnnotation()` refits without re-reading raw spectra
-- Documentation: `@ROI`, `@uROI` and `@FIR` are now explicitly framed as *extraction envelope* (cache key, read from disk), *integration window* (searched by `findTargetFeatures`, user-mutable on refit) and *fallback integration region* (used when `useFIR = TRUE` and a fit fails), respectively. Invariant: `uROI ⊆ ROI` and `FIR ⊆ ROI`. `useFIR` is a NA-vs-fill toggle; `useUROI` is phased for deprecation
-- Construction: `@uROI` and `@FIR` are seeded from `@ROI` when not supplied, and `@uROIExist` / `@useUROI` default to `TRUE` (behaviourally identical to the prior defaults, since an unset `@uROI` now mirrors `@ROI`)
-- Cache: `peakPantheR_parallelAnnotation()` now geometrically checks that each cached EIC spans the current target bounds (`target ⊆ @ROI`); mismatches fall back to a fresh disk read instead of silently truncating
-- `peakPantheR_updateAnnotationParamsCSV()`: basic-layout CSVs now update `@uROI` and `@FIR` (leaving `@ROI` as the stable cache key) by default. Pass `target = "ROI"` for the legacy behaviour; a deprecation message is emitted
-- `annotationDiagnosticPlots()`: new `plotWindow` argument (`"uROI"` default, `"ROI"` for the full extraction envelope) controls the EIC x-axis range in the diagnostic plots
-- `peakPantheRAnnotation()`: passing `useUROI` now emits a soft deprecation message. `@uROI` is always the integration target once seeded; the flag will be removed in a future release. `useFIR` is unchanged
-- GUI: "Refit this compound" now reliably picks up drag-edited `@uROI` / `@FIR` bounds. `apply_rt_window_to_annotation()` flips `@useUROI` / `@uROIExist` when `"uROI"` is edited and `@useFIR` when `"FIR"` is edited, so the refit path no longer falls back to the original `@ROI`
-- GUI: the interactive diagnostic EIC plot now renders the full `@ROI` extraction envelope (was previously restricted to `@uROI`), with `@uROI` / `@FIR` overlaid as shaded bands
-- GUI: new *X-axis range* toggle on the diagnostic plot control strip switches between the full `@ROI` envelope and the `@uROI`/`@FIR` union; the y-axis rescales to the EIC intensity observed inside the zoomed window so tall peaks outside do not flatten the signal of interest. Purely a view-range change, the EIC data remains extracted over `@ROI`
-- GUI: RT correction — selecting the `constant` method now exposes a reference-compound picker and refuses to run without exactly one reference selected. Previously the constant-shift branch silently fell through with all compounds as "references" and mis-sized `correctedRt` / `predictedRtDrift` vectors
-- GUI: diagnostic plot control strip no longer resets the *Number of Samples to show*, *Colour by Sample Metadata*, or *Sample mode* when the annotation mutates (refit, drag-select, Suggest uROI/FIR, FIR = uROI). The sample count now defaults to `min(50, nbSamples)` on first render to avoid flooding the plot with hundreds of EICs
-- `peakPantheR_applyRTCorrection()` / `retentionTimeCorrection()`: fix sign bug in the corrected rt. `rt_dev_sec = measured - expected`, so the corrected expected rt is now `rt + predictedDrift` (previously `rt - predictedDrift`), which moves the GUI's red target line onto the observed peak instead of away from it. Downstream `@uROI` / `@FIR` rt windows shift accordingly
-- `peakPantheR_singleFileSearch()` gains a `cacheROI` argument that decouples the disk-extraction / cache envelope from the curve-fit window. `peakPantheR_parallelAnnotation()` now always passes `@ROI` as the cache envelope, so `@dataPoints` is preserved at the full `@ROI` across refits. Diagnostic plots keep their surrounding EIC context and cached refits no longer degrade when `@uROI` is narrowed. FIR windows contained in `@ROI` are now served from the widened cached data without a separate disk read. The single `cacheROI` parameter replaces the earlier split (`extractionROI` + `cachedROI`); the unused `cachedTIC` / `cachedAcquTime` kwargs are removed (the parallel pipeline preserves TIC / acquisitionTime for cache hits via its own mask)
+
+PARALLELISATION
+
+  - Use `BiocParallel` instead of `doParallel` / `foreach`
+
+REFITTING WITHOUT RE-READING RAW FILES
+
+  - `peakPantheR_parallelAnnotation()` reuses the cached `@dataPoints`, `@TIC` and `@acquisitionTime` of an already annotated object. A compound is only re-read if its `@ROI` bounds changed since extraction, or if it needs filling from a `@FIR` that extends beyond `@ROI`
+  - `@dataPoints` always covers the full `@ROI`, even when `@uROI` is narrower. `peakPantheR_singleFileSearch()` gains a `cacheROI` argument to set this extraction window separately from the fitted one
+  - Objects annotated with an earlier version need their raw files for the first refit, which re-reads the data once
+  - `dataPoints<-` and `peakPantheRAnnotation(dataPoints = ...)` treat the supplied data as extracted at the current `@ROI`, so the next annotation reuses it. `dataPoints<-` warns if the data was extracted at other bounds
+  - New `peakPantheR_updateAnnotationParamsCSV()` updates the ROI, uROI and FIR of an existing annotation from a CSV while keeping its cached data. Basic-layout CSVs update `@uROI` and `@FIR`; `target = "ROI"` updates `@ROI` instead, but is deprecated
+  - `@acquisitionTime` is no longer blanked when a file is re-read with `getAcquTime = FALSE`
+
+ROI, uROI AND FIR
+
+  - Updates to suggested roles of the various windows to support general revision workflows: `@ROI` is the window read from disk and cached, `@uROI` the window searched and integrated, `@FIR` the fallback used when no peak is fitted and `useFIR = TRUE`. `@uROI` and `@FIR` are expected inside `@ROI`
+  - `@uROI` and `@FIR` are seeded from `@ROI` when not supplied, and `@uROIExist` / `@useUROI` default to `TRUE`; default results are unchanged
+  - A supplied `uROI` is now used by default (`peakPantheRAnnotation()`, `resetAnnotation()` and parameters loaded from CSV), without having to set `useUROI = TRUE`. Set `useUROI = FALSE` to integrate over the full `@ROI`
+  - `annotationParamsDiagnostic()` now recalculates the `@uROI` and `@FIR` limits each time it is called, replacing existing ones (e.g. set manually or loaded from CSV) whatever the value of `useFIR`. Samples filled with `@FIR` are ignored. The expected rt and m/z of an existing `@uROI` are kept, so a retention time correction is not lost
+  - If `@uROI` is not contained in `@ROI`, `peakPantheR_parallelAnnotation()` sets `@ROI` to `@uROI`, re-reads the data and reports the number of compounds affected
+
+RETENTION TIME CORRECTION
+
+  - Fix a sign error in `retentionTimeCorrection()`: the corrected rt is now `rt + predictedDrift` (previously `rt - predictedDrift`), and the `@uROI` / `@FIR` windows shift accordingly
+  - Corrected `@uROI` / `@FIR` windows are clamped to `@ROI`. A corrected window entirely outside `@ROI` is not applied, and a warning lists the compounds
+  - GUI: the `constant` method now requires exactly one reference compound, chosen from a new picker. Previously all compounds were used, giving correction vectors of the wrong size
+
+DIAGNOSTIC PLOTS AND GUI
+
+  - `annotationDiagnosticPlots()` gains a `plotWindow` argument setting the EIC x-axis range: `"uROI"` (default) or `"ROI"`
+  - GUI: the interactive EIC plot shows the full `@ROI` with `@uROI` / `@FIR` as shaded bands. A new *X-axis range* toggle zooms to `@uROI` / `@FIR` and rescales the y-axis to match
+  - GUI: "Refit this compound" now uses `@uROI` / `@FIR` bounds edited by dragging, instead of falling back to the original `@ROI`
+  - GUI: plot controls (number of samples, colour, sample mode) no longer reset when the annotation changes. At most 50 samples are shown by default
+
+PERFORMANCE AND INTERNALS
+
+  - `integrateFIR()` takes pre-extracted signal (`FIR_data`) instead of a raw file handle, and FIR windows inside `@ROI` reuse the signal already read
+  - `peakPantheR_singleFileSearch()` only forces garbage collection when it opened the raw file, roughly halving the time of a cached refit
+  - `generateIonChromatogram()` aggregates all scans in a single pass, with identical results
+  - `getAcquisitionDatemzML()` closes its file connection on exit and reads the mzML header in chunks

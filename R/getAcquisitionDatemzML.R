@@ -22,28 +22,34 @@ getAcquisitionDatemzML <- function(mzMLPath, verbose = TRUE) {
     ## Parse XML
     acqTime <- tryCatch({
         ## try
-        nLinesRead <- 1
+        chunkSize <- 200
+        nLinesRead <- 0
         mzMLFile <- file(mzMLPath, "r")
+        on.exit(close(mzMLFile), add = TRUE)
         while (TRUE) {
-            currentLine <- readLines(mzMLFile, n = 1)
-            if (length(currentLine) == 0) {
+            # read the file in chunks of lines
+            currentLines <- readLines(mzMLFile, n = chunkSize)
+            if (length(currentLines) == 0) {
                 if (verbose) {
                     message("startTimeStamp tag not found, mzMLPath is not a",
                             " valid mzML file") }
                 return(NA)
             }
-            if (nLinesRead == 2) {
-                if (isFALSE(grepl("<indexedmzML", currentLine, fixed=TRUE))) {
+            # 2nd line of the file must hold the indexedmzML tag
+            if (nLinesRead == 0) {
+                if (isFALSE(grepl("<indexedmzML", currentLines[2],
+                                    fixed=TRUE))) {
                     if (verbose) {
                     message("Check input, mzMLPath is not a valid mzML file")
                     }
                     return(NA)
                 }
             }
-            regex1 <-  stringr::str_extract(string = currentLine,
+            regex1 <-  stringr::str_extract(string = currentLines,
                     pattern = "(?<=startTimeStamp=\")(.*?)(?=\")")
-            if (isFALSE(is.na(regex1))) {
-                acqTime <- strptime(regex1, format = "%Y-%m-%dT%H:%M:%S")
+            regex1 <- regex1[!is.na(regex1)]
+            if (length(regex1) > 0) {
+                acqTime <- strptime(regex1[1], format = "%Y-%m-%dT%H:%M:%S")
                 ## Output
                 etime <- Sys.time()
                 if (verbose) {
@@ -51,7 +57,7 @@ getAcquisitionDatemzML <- function(mzMLPath, verbose = TRUE) {
                             round(as.double(difftime(etime, stime)), 2),
                     " ", units(difftime(etime, stime)))}
                 return(acqTime) }
-            nLinesRead <- nLinesRead + 1 }
+            nLinesRead <- nLinesRead + length(currentLines) }
     }, error = function(cond) {
         ## catch
         if (verbose) {

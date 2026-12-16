@@ -56,12 +56,12 @@ number of features found}
 
 \item{cacheROI}{(data.frame or NULL) Optional extraction / cache envelope:
 rows are one per compound with columns \code{rtMin}, \code{rtMax},
-\code{mzMin}, \code{mzMax}. Each row must contain the corresponding
-\code{targetFeatTable} row (\code{targetFeatTable[i,]} is a subset of
-\code{cacheROI[i,]}). When supplied, the raw EIC is read (or
-\code{cachedDataPoints} is validated) at \code{cacheROI} bounds, the
+\code{mzMin}, \code{mzMax}. Each row is expected to contain the
+corresponding \code{targetFeatTable} row (not checked). When supplied,
+the raw EIC is read at \code{cacheROI} bounds (or \code{cachedDataPoints}
+is taken as extracted at these bounds), the
 returned \code{ROIsDataPoint} also spans \code{cacheROI}, and the curve
-fit operates on the \code{targetFeatTable} subset. When \code{NULL}
+fit operates on the data cut to \code{targetFeatTable}. When \code{NULL}
 (default) \code{targetFeatTable} is used as the envelope too, matching
 the legacy single-window behaviour.}
 
@@ -70,7 +70,11 @@ the raw file and reuse this list of \code{data.frame(rt, mz, int)} (one
 element per row of \code{targetFeatTable}, as produced by
 \code{extractSignalRawData}). Must have been extracted at \code{cacheROI}
 bounds (which must therefore also be supplied). Rows are row-subset to
-\code{targetFeatTable} bounds on demand for fitting.}
+\code{targetFeatTable} bounds for fitting. A \code{NULL} element marks a
+compound without cached data: only its \code{cacheROI} window is read from
+the raw file. \code{TIC} and \code{acquTime} are returned as \code{NA}; the
+raw file is otherwise only opened if a compound that needs filling has a
+\code{FIR} window extending beyond \code{cacheROI}.}
 
 \item{...}{Passes arguments to \code{findTargetFeatures} to alter
 peak-picking parameters (e.g. \code{curveModel}, \code{sampling},

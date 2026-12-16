@@ -55,15 +55,11 @@ generateIonChromatogram <- function(ROIDataPoint, aggregationFunction = "sum") {
     
     # Init
     unique_scans <- sort(unique(ROIDataPoint$rt))
-    res <- data.frame(matrix(vector(), nrow = length(unique_scans), ncol = 2,
-                                dimnames = list(c(), c("rt", "int"))))
-    
-    # for each scan, aggregate intensity
-    for (i in seq_len(length(unique_scans))) {
-        cur_scan    <- unique_scans[i]
-        tmp_int     <- ROIDataPoint[ROIDataPoint$rt == cur_scan, c("int")]
-        res[i, ]    <- c(cur_scan, do.call(aggregationFunction, list(tmp_int)))
-    }
-    
+
+    # aggregate intensity per scan (all scans in a single grouped pass)
+    scan_idx <- match(ROIDataPoint$rt, unique_scans)
+    agg_int <- tapply(ROIDataPoint$int, scan_idx, aggregationFunction)
+    res <- data.frame(rt = unique_scans, int = as.numeric(agg_int))
+
     return(res)
 }

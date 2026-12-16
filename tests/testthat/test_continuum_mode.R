@@ -182,7 +182,7 @@ test_that('peakPantheR_parallelAnnotation() continuum mode', {
     expected_annotation@TIC         <- c(650969677, 622957884)
     expected_annotation@peakTables  <- expected_peakTables
     expected_annotation@peakFit     <- expected_peakFit
-    expected_annotation@dataPoints  <- expected_dataPoints
+    dataPoints(expected_annotation) <- expected_dataPoints
     expected_annotation@isAnnotated <- TRUE
     # Expected failures
     tmp_status          <- NA

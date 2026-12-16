@@ -29,7 +29,9 @@ processing. Must be a BiocParallelParam object}
 no parallelisation.}
 
 \item{getAcquTime}{(bool) If TRUE will extract sample acquisition date-time
-from the mzML metadata (the additional file access will impact run time)}
+from the mzML metadata (the additional file access will impact run time).
+Not extracted for a file served from cached \code{@dataPoints}: the
+previous value is kept}
 
 \item{centroided}{(bool) use TRUE if the data is centroided, used by
 \code{\link[MSnbase]{readMSData}} when reading the raw data files}
@@ -67,6 +69,19 @@ integration of FIR are controled by the input object slots \code{useUROI} and
 cores used for parallelisation, with \code{nCores=1} corresponding to serial
 processing. If the processing of a file fails (file does not exist or error
 during execution) the sample is removed from the outputed object.
+
+When the object is already annotated, the EIC data stored in
+\code{@dataPoints} is reused and the raw files are not read: a compound is
+served from this cache when its data was extracted at its current
+\code{@ROI} bounds, otherwise only its window is read from the raw file
+(which must then be accessible). \code{@uROI} and \code{@FIR} can be
+modified between runs without triggering a read as long as they stay
+inside \code{@ROI}. If \code{useUROI} is TRUE and a \code{uROI} is not
+contained in its \code{ROI}, the \code{ROI} of that compound is set to its
+\code{uROI} in the returned object and the window is read again. A
+\code{FIR} extending beyond \code{ROI} is read from the raw file for the
+compounds that need filling. For a file served from the cache the previous
+\code{@TIC} and \code{@acquisitionTime} are kept.
 }
 \examples{
 if(requireNamespace('faahKO')){

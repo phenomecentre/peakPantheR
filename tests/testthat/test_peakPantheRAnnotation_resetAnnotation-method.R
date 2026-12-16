@@ -228,7 +228,7 @@ test_that('change uROI, FIR, uROIExist, useUROI, useFIR, cpdMetadata and spectra
   tmp_FIR               <- input_FIR
   tmp_FIR[2,]           <- c(106, 107, 108, 109)
   expected_annotation   <- peakPantheRAnnotation(targetFeatTable=input_targetFeatTable, spectraPaths=input_spectraPaths, cpdMetadata=tmp_cpdMetadata, spectraMetadata=tmp_spectraMetadata, FIR=tmp_FIR, uROI=tmp_uROI, useFIR=TRUE, uROIExist=TRUE, useUROI=TRUE)
-  expected_message    <- c('peakPantheRAnnotation object being reset:\n', '  Previous "ROI", "cpdID" and "cpdName" value kept\n', '  New "uROI" value set\n', '  New "FIR" value set\n', '  New "cpdMetadata" value set\n', '  Previous "filepath" value kept\n', '  New "spectraMetadata" value set\n', '  Previous "uROIExist" value kept\n', '  Previous "useUROI" value kept\n', '  Previous "useFIR" value kept\n')
+  expected_message    <- c('peakPantheRAnnotation object being reset:\n', '  Previous "ROI", "cpdID" and "cpdName" value kept\n', '  New "uROI" value set\n', '  New "FIR" value set\n', '  New "cpdMetadata" value set\n', '  Previous "filepath" value kept\n', '  New "spectraMetadata" value set\n', '  New "uROI" value set, "uROIExist" set to default\n', '  New "uROI" value set, "useUROI" set to default\n', '  Previous "useFIR" value kept\n')
   
   # results (output, warnings and messages)
   result_reset        <- evaluate_promise(resetAnnotation(input_annotation, cpdMetadata=tmp_cpdMetadata, spectraMetadata=tmp_spectraMetadata, FIR=tmp_FIR, uROI=tmp_uROI, verbose=TRUE))

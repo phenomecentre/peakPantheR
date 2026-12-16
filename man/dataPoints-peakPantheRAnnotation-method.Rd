@@ -14,8 +14,10 @@
 \value{
 A list of length number of spectra files. Each list element is a
 \emph{ROIsDataPoint} list of \code{data.frame} of raw data points for each
-ROI/uROI (retention time 'rt', mass 'mz' and intensity 'int' (as column) of
-each raw data points (as row))
+ROI (retention time 'rt', mass 'mz' and intensity 'int' (as column) of
+each raw data points (as row)). After annotation each \code{data.frame}
+carries an \code{extractionBounds} attribute: the rt / mz window it was
+read at, used to decide if it can be reused at the next annotation
 }
 \description{
 dataPoints accessor

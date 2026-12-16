@@ -594,7 +594,7 @@ test_that('buildFIRData errors when raw_data NULL and FIR not contained', {
 
     expect_error(
         peakPantheR:::buildFIRData(raw_data = NULL,
-            ROIsDataPoint = cached_dp, ROI = input_ROI,
+            ROIsDataPoint = cached_dp, extBounds = input_ROI,
             FIR = FIR_bad, needsFilling_idx = c(1L, 2L),
             verbose = FALSE),
         regexp = "Cached annotation in use")

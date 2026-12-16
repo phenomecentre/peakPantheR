@@ -42,12 +42,12 @@
 #' \code{params} as a list of parameters for each ROI or 'guess',...)
 #' @param cacheROI (data.frame or NULL) Optional extraction / cache envelope:
 #' rows are one per compound with columns \code{rtMin}, \code{rtMax},
-#' \code{mzMin}, \code{mzMax}. Each row must contain the corresponding
-#' \code{targetFeatTable} row (\code{targetFeatTable[i,]} is a subset of
-#' \code{cacheROI[i,]}). When supplied, the raw EIC is read (or
-#' \code{cachedDataPoints} is validated) at \code{cacheROI} bounds, the
+#' \code{mzMin}, \code{mzMax}. Each row is expected to contain the
+#' corresponding \code{targetFeatTable} row (not checked). When supplied,
+#' the raw EIC is read at \code{cacheROI} bounds (or \code{cachedDataPoints}
+#' is taken as extracted at these bounds), the
 #' returned \code{ROIsDataPoint} also spans \code{cacheROI}, and the curve
-#' fit operates on the \code{targetFeatTable} subset. When \code{NULL}
+#' fit operates on the data cut to \code{targetFeatTable}. When \code{NULL}
 #' (default) \code{targetFeatTable} is used as the envelope too, matching
 #' the legacy single-window behaviour.
 #' @param cachedDataPoints (list or NULL) Optional. If supplied, skip reading
@@ -55,7 +55,11 @@
 #' element per row of \code{targetFeatTable}, as produced by
 #' \code{extractSignalRawData}). Must have been extracted at \code{cacheROI}
 #' bounds (which must therefore also be supplied). Rows are row-subset to
-#' \code{targetFeatTable} bounds on demand for fitting.
+#' \code{targetFeatTable} bounds for fitting. A \code{NULL} element marks a
+#' compound without cached data: only its \code{cacheROI} window is read from
+#' the raw file. \code{TIC} and \code{acquTime} are returned as \code{NA}; the
+#' raw file is otherwise only opened if a compound that needs filling has a
+#' \code{FIR} window extending beyond \code{cacheROI}.
 #'
 #' @return a list: \code{list()$TIC} \emph{(int)} TIC value,
 #' \code{list()$peakTable} \emph{(data.frame)} targeted features results
@@ -247,18 +251,13 @@ peakPantheR_singleFileSearch <- function(singleSpectraDataPath, targetFeatTable,
     # cacheROI is NULL we fall back to targetFeatTable, matching the legacy
     # single-window behaviour.
     extBounds <- if (is.null(cacheROI)) targetFeatTable else cacheROI
-    if (useCache && !cache_bounds_ok(cachedDataPoints, extBounds)) {
-        stop("Check input, 'cachedDataPoints' shape does not match ",
-            "'cacheROI' (wrong length or empty per-compound data.frame)") }
+    if (useCache && (!is.list(cachedDataPoints) ||
+        (length(cachedDataPoints) != nrow(extBounds)) ||
+        !all(vapply(cachedDataPoints, function(x) {
+            is.null(x) || is.data.frame(x) }, FUN.VALUE = logical(1))))) {
+        stop("Check input, 'cachedDataPoints' must hold one data.frame (or ",
+            "NULL) per row of 'cacheROI'") }
     # Check input (skip file-existence when cache is supplied)
-    # FIR outside the cache envelope requires raw data — fall back
-    if (useCache && !is.null(FIR) &&
-        !all(.boundsContains(extBounds, FIR))) {
-        useCache <- FALSE
-        if (verbose) {
-            message("FIR extends beyond cached ROI; falling back to ",
-                    "disk read") }
-    }
     resInp <- singleFileSearch_checkInput(singleSpectraDataPath,targetFeatTable,
                                             plotEICsPath, FIR, curveModel,
                                             skipFileExists = useCache)
@@ -266,40 +265,34 @@ peakPantheR_singleFileSearch <- function(singleSpectraDataPath, targetFeatTable,
     plotEICsPath <- resInp$plotPath
     useFIR <- resInp$useFIR
 
+    # Open the raw file (only called when data must be read from disk)
+    rawDataLoader <- function() {
+        if (!file.exists(singleSpectraDataPath)) {
+            stop("Check input, file \"", singleSpectraDataPath,
+                "\" does not exist") }
+        MSnbase::readMSData(singleSpectraDataPath, centroided = centroided,
+                            mode = "onDisk") }
+
     # ROIsDataPoint always spans extBounds (the cache envelope). The caller
     # writes it back to @dataPoints, so keeping it wide stops the cache from
     # decaying toward the current uROI across refits. The fit uses a
-    # row-subset to targetFeatTable, computed on demand below.
-    if (useCache) {
-        if (verbose) { message("Reusing cached EIC data for ",
-            tools::file_path_sans_ext(basename(singleSpectraDataPath))) }
-        raw_data      <- NULL
-        TICvalue      <- NA_real_
-        AcquTime      <- NA
-        ROIsDataPoint <- cachedDataPoints
-    } else {
-        raw_data <- MSnbase::readMSData(singleSpectraDataPath,
-                                        centroided = centroided, mode = "onDisk")
-        TICvalue <- sum(MSnbase::tic(raw_data))
-        AcquTime <- NA
-        if (getAcquTime) {
-            AcquTime <- getAcquisitionDatemzML(mzMLPath = singleSpectraDataPath,
-                                                verbose = verbose) }
-        ROIsDataPoint <- extractSignalRawData(raw_data,
-                                    rt = extBounds[, c("rtMin", "rtMax")],
-                                    mz = extBounds[, c("mzMin", "mzMax")],
-                                    verbose = verbose)
-    }
+    # row-subset to targetFeatTable.
+    resLoad <- singleFileSearch_loadData(singleSpectraDataPath, extBounds,
+                    cachedDataPoints, rawDataLoader, getAcquTime, verbose)
+    raw_data <- resLoad$raw_data
+    TICvalue <- resLoad$TIC
+    AcquTime <- resLoad$acquTime
+    ROIsDataPoint <- resLoad$ROIsDataPoint
 
-    fitDataPoint <- if (identical(extBounds, targetFeatTable)) ROIsDataPoint
-        else subset_ROIsDataPoint_toBounds(ROIsDataPoint, targetFeatTable)
+    fitDataPoint <- subset_ROIsDataPoint_toBounds(ROIsDataPoint,
+                                                    targetFeatTable)
 
     # Integrate (fit runs on the targetFeatTable-subset; FIR sees the
     # extBounds-wide ROIsDataPoint directly)
     resInt <- singleFileSearch_integrate(raw_data, targetFeatTable,
             fitDataPoint, peakStatistic, useFIR, FIR, plotEICsPath,
-            curveModel, verbose, roiData = ROIsDataPoint,
-            roiBounds = extBounds, ...)
+            curveModel, verbose, ROIsDataPoint = ROIsDataPoint,
+            extBounds = extBounds, rawDataLoader = rawDataLoader, ...)
     finalOutput <- resInt$finalOutput
     curveFit <- resInt$curveFit
 
@@ -308,9 +301,10 @@ peakPantheR_singleFileSearch <- function(singleSpectraDataPath, targetFeatTable,
                             round(as.double(difftime(etime, stime)), 2),
                             " ", units(difftime(etime, stime))) }
 
-    # clear variables
+    # clear variables (collect only when the raw file was read in this call.
+    fileRead <- !is.null(raw_data)
     rm(raw_data)
-    gc(verbose = FALSE)
+    if (fileRead) { gc(verbose = FALSE) }
 
     return(list(TIC = TICvalue, peakTable = finalOutput, acquTime = AcquTime,
                 curveFit = curveFit, ROIsDataPoint = ROIsDataPoint))
@@ -371,15 +365,53 @@ singleFileSearch_checkInput <- function(singleSpectraDataPath, targetFeatTable,
     return(list(specPath=singleSpectraDataPath, plotPath=plotEICsPath,
                 useFIR=useFIR))
 }
-# Integrate if there is at minimum 1 target feature. `ROIsDataPoint` is
-# already row-subset to `targetFeatTable` for findTargetFeatures(); `roiData`
-# spans the wider `roiBounds` envelope and is what FIR reuses.
-singleFileSearch_integrate <- function(raw_data, targetFeatTable, ROIsDataPoint,
+# Load the data spanning `extBounds` (one window per row). Without cache the
+# file is read: TIC, acquisition time (if getAcquTime) and all windows. With
+# `cachedDataPoints` the cached windows are reused and the file is only opened
+# to read the windows of the compounds the cache lacks (NULL entries); TIC and
+# acquisition time are then NA (not recomputed).
+singleFileSearch_loadData <- function(singleSpectraDataPath, extBounds,
+                    cachedDataPoints, rawDataLoader, getAcquTime, verbose) {
+    readWindows <- function(raw_data, idx) {
+        extractSignalRawData(raw_data,
+            rt = extBounds[idx, c("rtMin", "rtMax"), drop = FALSE],
+            mz = extBounds[idx, c("mzMin", "mzMax"), drop = FALSE],
+            verbose = verbose) }
+
+    if (is.null(cachedDataPoints)) {
+        raw_data <- rawDataLoader()
+        AcquTime <- NA
+        if (getAcquTime) {
+            AcquTime <- getAcquisitionDatemzML(mzMLPath = singleSpectraDataPath,
+                                                verbose = verbose) }
+        return(list(raw_data = raw_data, TIC = sum(MSnbase::tic(raw_data)),
+            acquTime = AcquTime,
+            ROIsDataPoint = readWindows(raw_data, seq_len(nrow(extBounds)))))
+    }
+
+    if (verbose) { message("Reusing cached EIC data for ",
+        tools::file_path_sans_ext(basename(singleSpectraDataPath))) }
+    raw_data <- NULL
+    toRead <- which(vapply(cachedDataPoints, is.null, FUN.VALUE = logical(1)))
+    if (length(toRead) > 0) {
+        raw_data <- rawDataLoader()
+        cachedDataPoints[toRead] <- readWindows(raw_data, toRead)
+    }
+    return(list(raw_data = raw_data, TIC = NA_real_, acquTime = NA,
+                ROIsDataPoint = cachedDataPoints))
+}
+
+
+# Integrate if there is at minimum 1 target feature. `fitDataPoint` is the
+# data cut to `targetFeatTable` for findTargetFeatures(); `ROIsDataPoint`
+# spans the wider `extBounds` envelope and is what FIR reuses.
+singleFileSearch_integrate <- function(raw_data, targetFeatTable, fitDataPoint,
                         peakStatistic, useFIR, FIR, plotEICsPath,
-                        curveModel, verbose, roiData, roiBounds, ...){
+                        curveModel, verbose, ROIsDataPoint, extBounds,
+                        rawDataLoader = NULL, ...){
     if (dim(targetFeatTable)[1] != 0) { #Only integrate if there is min 1 target
         # Integrate features using ROI
-        foundPeaks <- findTargetFeatures(ROIsDataPoint, targetFeatTable,
+        foundPeaks <- findTargetFeatures(fitDataPoint, targetFeatTable,
                                         curveModel=curveModel,
                                         verbose = verbose, ...)
         foundPeakTable <- foundPeaks$peakTable
@@ -396,14 +428,15 @@ singleFileSearch_integrate <- function(raw_data, targetFeatTable, ROIsDataPoint,
         # Fill features not found based on FIR
         if (useFIR) {
             firData <- buildFIRData(raw_data = raw_data,
-                ROIsDataPoint = roiData, ROI = roiBounds, FIR = FIR,
+                ROIsDataPoint = ROIsDataPoint, extBounds = extBounds,
+                FIR = FIR,
                 needsFilling_idx = which(!finalOutput$found),
-                verbose = verbose)
+                verbose = verbose, rawDataLoader = rawDataLoader)
             finalOutput <- integrateFIR(firData, FIR, finalOutput,
                                         verbose = verbose) }
         # Save all EICs plot
         if (!is.na(plotEICsPath)) {
-            saveSingleFileMultiEIC(ROIsDataPoint, curveFit, finalOutput,
+            saveSingleFileMultiEIC(fitDataPoint, curveFit, finalOutput,
                                     plotEICsPath, width = 15, height = 15,
                                     verbose = verbose) }
 
@@ -440,11 +473,11 @@ singleFileSearch_integrate <- function(raw_data, targetFeatTable, ROIsDataPoint,
 }
 
 
-# Row-subset each ROIsDataPoint entry by the per-row rt/mz bounds in
-# targetFeatTable. Used when data in memory spans a wider window than the
-# current request (e.g. cached @dataPoints read at @ROI, now fitting at uROI).
-subset_ROIsDataPoint_toBounds <- function(ROIsDataPoint, targetFeatTable) {
-    n <- nrow(targetFeatTable)
+# Row-subset each ROIsDataPoint entry by the per-row rt/mz windows in
+# `bounds` (one row per entry). The single place cutting data in memory to a
+# narrower window: the fit window (targetFeatTable) or a FIR inside the ROI.
+subset_ROIsDataPoint_toBounds <- function(ROIsDataPoint, bounds) {
+    n <- nrow(bounds)
     out <- vector("list", n)
     for (i in seq_len(n)) {
         df <- ROIsDataPoint[[i]]
@@ -452,10 +485,8 @@ subset_ROIsDataPoint_toBounds <- function(ROIsDataPoint, targetFeatTable) {
             out[[i]] <- df
             next
         }
-        keep <- df$rt >= targetFeatTable$rtMin[i] &
-                df$rt <= targetFeatTable$rtMax[i] &
-                df$mz >= targetFeatTable$mzMin[i] &
-                df$mz <= targetFeatTable$mzMax[i]
+        keep <- df$rt >= bounds$rtMin[i] & df$rt <= bounds$rtMax[i] &
+                df$mz >= bounds$mzMin[i] & df$mz <= bounds$mzMax[i]
         sub <- df[keep, , drop = FALSE]
         rownames(sub) <- NULL
         out[[i]] <- sub
@@ -464,20 +495,24 @@ subset_ROIsDataPoint_toBounds <- function(ROIsDataPoint, targetFeatTable) {
 }
 
 
-# Build firData for integrateFIR. When FIR[i] is contained in ROI[i], subset
-# from ROIsDataPoint; otherwise pull missing rows in a single batched
+# Build firData for integrateFIR. When FIR[i] is contained in extBounds[i]
+# (the windows ROIsDataPoint spans), subset from ROIsDataPoint; otherwise
+# pull missing rows in a single batched
 # extractSignalRawData() call. In cache mode (raw_data = NULL) a non-contained
-# FIR triggers an error, since re-extraction requires raw data.
-# Caller decides what (ROIsDataPoint, ROI) to pass:
+# FIR requires raw data: it is opened on demand with `rawDataLoader` (a
+# function returning the OnDiskMSnExp), so the file is only touched for
+# compounds that need filling; without a loader it is an error.
+# Caller decides what (ROIsDataPoint, extBounds) to pass:
 #   - non-cache: the just-extracted data and targetFeatTable (its bounds)
 #   - cache:     the full cached @dataPoints and @ROI (their extraction bounds)
-buildFIRData <- function(raw_data, ROIsDataPoint, ROI, FIR,
-                            needsFilling_idx, verbose = TRUE) {
+buildFIRData <- function(raw_data, ROIsDataPoint, extBounds, FIR,
+                            needsFilling_idx, verbose = TRUE,
+                            rawDataLoader = NULL) {
     n <- length(needsFilling_idx)
     if (n == 0) { return(list()) }
 
     iIdx      <- needsFilling_idx
-    contained <- .boundsContains(outer = ROI[iIdx, , drop = FALSE],
+    contained <- .boundsContains(outer = extBounds[iIdx, , drop = FALSE],
                                     inner = FIR[iIdx, , drop = FALSE])
 
     out    <- vector("list", n)
@@ -487,21 +522,19 @@ buildFIRData <- function(raw_data, ROIsDataPoint, ROI, FIR,
         if (verbose) {
             message("FIR data reused from ROI for ", nReuse, "/", n,
                     " windows") }
-        reuseLocal <- which(contained)
-        for (k in reuseLocal) {
-            i    <- iIdx[k]
-            roi  <- ROIsDataPoint[[i]]
-            keep <- roi$rt >= FIR$rtMin[i] & roi$rt <= FIR$rtMax[i] &
-                    roi$mz >= FIR$mzMin[i] & roi$mz <= FIR$mzMax[i]
-            sub  <- roi[keep, , drop = FALSE]
-            rownames(sub) <- NULL
-            out[[k]] <- sub
-        }
+        reuseIdx <- iIdx[contained]
+        out[contained] <- subset_ROIsDataPoint_toBounds(
+            ROIsDataPoint[reuseIdx], FIR[reuseIdx, , drop = FALSE])
     }
 
     if (nReuse != n) {
         extractLocal <- which(!contained)
         extractIdx   <- iIdx[extractLocal]
+        if (is.null(raw_data) && !is.null(rawDataLoader)) {
+            if (verbose) { message("FIR extends beyond cached ROI; reading ",
+                                    "the FIR windows from disk") }
+            raw_data <- rawDataLoader()
+        }
         if (is.null(raw_data)) {
             stop("Cached annotation in use; FIR window for row(s) ",
                 paste(extractIdx, collapse = ", "),
