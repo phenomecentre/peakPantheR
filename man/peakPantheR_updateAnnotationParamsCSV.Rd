@@ -58,6 +58,33 @@ previous behaviour (basic CSV writes to \code{@ROI}); this emits a
 deprecation message and will be removed in a future release.
 
 The CSV must describe the same compounds, in the same order, as the input
-annotation (\code{cpdID} match). Use \code{peakPantheR_loadAnnotationParamsCSV}
+annotation (\code{cpdID} match). Use
+\code{peakPantheR_loadAnnotationParamsCSV}
 followed by \code{resetAnnotation} for structural changes.
+}
+\examples{
+if(requireNamespace('faahKO')){
+## Initialise a peakPantheRAnnotation object with 1 sample and 2 compounds
+library(faahKO)
+spectraPaths <- system.file('cdf/KO/ko15.CDF', package = 'faahKO')
+targetFeatTable <- data.frame(
+    cpdID = c('ID-1', 'ID-2'), cpdName = c('Cpd 1', 'Cpd 2'),
+    rtMin = c(3310, 3280), rt = c(3344.888, 3385.577),
+    rtMax = c(3390, 3440), mzMin = c(522.194778, 496.195038),
+    mz = c(522.2, 496.2), mzMax = c(522.205222, 496.204962),
+    stringsAsFactors = FALSE)
+annotation <- peakPantheRAnnotation(spectraPaths = spectraPaths,
+                                    targetFeatTable = targetFeatTable)
+
+## Save new integration windows to a CSV
+newParams <- targetFeatTable
+newParams$rtMin <- c(3320, 3300)
+CSVPath <- tempfile(fileext = '.csv')
+write.csv(newParams, file = CSVPath, row.names = FALSE)
+
+## Update uROI and FIR, ROI is unchanged
+annotation <- peakPantheR_updateAnnotationParamsCSV(annotation, CSVPath,
+                                                    verbose = FALSE)
+uROI(annotation)
+}
 }

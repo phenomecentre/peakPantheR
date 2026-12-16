@@ -26,3 +26,16 @@ Builds a plotly scatter plot of retention time
 vs retention time deviation, coloured by reference status,
 with the fitted correction curve overlaid.
 }
+\examples{
+## Retention time correction table of 3 compounds
+correctedRtTable <- data.frame(
+    cpdID = c('ID-1', 'ID-2', 'ID-3'),
+    cpdName = c('Cpd 1', 'Cpd 2', 'Cpd 3'),
+    rt = c(100, 200, 300), rt_dev_sec = c(1, 2.2, 2.9),
+    isReference = c('Reference set', 'External set', 'Reference set'),
+    predictedRtDrift = c(1, 1.95, 2.9),
+    correctedRt = c(101, 201.95, 302.9), stringsAsFactors = FALSE)
+
+p <- rtCorrection_interactive_plot_UI_helper(correctedRtTable)
+class(p)
+}

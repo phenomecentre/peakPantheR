@@ -34,3 +34,24 @@ windows. Editing \code{"uROI"} flips \code{@useUROI} (and
 \code{@uROIExist}) to \code{TRUE}; editing \code{"FIR"} flips
 \code{@useFIR} to \code{TRUE}, so the next refit picks up the new bounds.
 }
+\examples{
+if(requireNamespace('faahKO')){
+## Initialise a peakPantheRAnnotation object with 1 sample and 2 compounds
+library(faahKO)
+spectraPaths <- system.file('cdf/KO/ko15.CDF', package = 'faahKO')
+targetFeatTable <- data.frame(
+    cpdID = c('ID-1', 'ID-2'), cpdName = c('Cpd 1', 'Cpd 2'),
+    rtMin = c(3310, 3280), rt = c(3344.888, 3385.577),
+    rtMax = c(3390, 3440), mzMin = c(522.194778, 496.195038),
+    mz = c(522.2, 496.2), mzMax = c(522.205222, 496.204962),
+    stringsAsFactors = FALSE)
+annotation <- peakPantheRAnnotation(spectraPaths = spectraPaths,
+                                    targetFeatTable = targetFeatTable)
+
+## Set the uROI of the first compound
+annotation <- apply_rt_window_to_annotation(annotation, cpdNb = 1,
+                                            rt = c(3320, 3370),
+                                            targets = 'uROI')
+uROI(annotation)
+}
+}

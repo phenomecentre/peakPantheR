@@ -16,8 +16,8 @@
 #' @param valuesOnly (str) If 'Raw' only load the file and return a table of raw
 #' extracted values (exported version of `extractSignalRawData()`). If `EIC`
 #' return a table of EIC data point. Else return the EIC plot (default).
-#' @param centroided (bool) Indicate to `MSnbase::readMSData()` whether the spectra
-#' file is centroided or not (default to 'TRUE').
+#' @param centroided (bool) Indicate to `MSnbase::readMSData()` whether the
+#' spectra file is centroided or not (default to 'TRUE').
 #' @param msLevel (int) The MS level at which the data should be extracted 
 #' (default to MS level 1).
 #' @param verbose (bool) Output proress information or not.

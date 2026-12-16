@@ -225,8 +225,8 @@ spectraPaths_and_metadata_UI_helper <- function(spectraPaths = NULL,
 #' #   does not use updated ROI (uROI)
 #' #   does not use fallback integration regions (FIR)
 #' #   is not annotated
-load_annotation_from_file_UI_helper <- function(annotationPath,
-                                                 objectName = NULL) {
+load_annotation_from_file_UI_helper <- function(
+    annotationPath, objectName = NULL) {
     if (!file.exists(annotationPath)) {
         stop('Err','or: annotation file does not exist') }
 
@@ -237,7 +237,7 @@ load_annotation_from_file_UI_helper <- function(annotationPath,
         obj <- readRDS(annotationPath)
         if (!is(obj, "peakPantheRAnnotation")) {
             stop("Err","or: the RDS file does not contain a ",
-                 "`peakPantheRAnnotation`")
+                "`peakPantheRAnnotation`")
         }
         return(obj)
     }
@@ -252,13 +252,13 @@ load_annotation_from_file_UI_helper <- function(annotationPath,
 
     if (length(candidates) == 0L) {
         stop("Err","or: no `peakPantheRAnnotation` object found in the ",
-             "RData file")
+            "RData file")
     }
 
     if (!is.null(objectName)) {
         if (!(objectName %in% candidates)) {
             stop("Err","or: requested object '", objectName, "' is not a ",
-                 "`peakPantheRAnnotation` in the file")
+                "`peakPantheRAnnotation` in the file")
         }
         return(get(objectName, envir = e))
     }
@@ -271,7 +271,7 @@ load_annotation_from_file_UI_helper <- function(annotationPath,
     lst <- lapply(candidates, function(n) get(n, envir = e))
     names(lst) <- candidates
     structure(lst,
-              class = c("peakPantheRAnnotation_candidates", "list"))
+        class = c("peakPantheRAnnotation_candidates", "list"))
 }
 
 
@@ -476,6 +476,28 @@ annotation_diagnostic_multiplot_UI_helper <- function(cpdNb, annotation,
 #' @param ... passed to \code{annotationDiagnosticPlots()}
 #'
 #' @return A plotly htmlwidget.
+#' @examples
+#' if(requireNamespace('faahKO')){
+#' ## Initialise a peakPantheRAnnotation object with 1 sample and 2 compounds
+#' library(faahKO)
+#' spectraPaths <- system.file('cdf/KO/ko15.CDF', package = 'faahKO')
+#' targetFeatTable <- data.frame(
+#'     cpdID = c('ID-1', 'ID-2'), cpdName = c('Cpd 1', 'Cpd 2'),
+#'     rtMin = c(3310, 3280), rt = c(3344.888, 3385.577),
+#'     rtMax = c(3390, 3440), mzMin = c(522.194778, 496.195038),
+#'     mz = c(522.2, 496.2), mzMax = c(522.205222, 496.204962),
+#'     stringsAsFactors = FALSE)
+#' annotation <- peakPantheRAnnotation(spectraPaths = spectraPaths,
+#'                                     targetFeatTable = targetFeatTable)
+#'
+#' annotation <- peakPantheR_parallelAnnotation(annotation,
+#'                                             verbose = FALSE)$annotation
+#'
+#' ## Interactive diagnostic plot of the first compound
+#' p <- annotation_diagnostic_multiplot_UI_helper_interactive(cpdNb = 1,
+#'                                                 annotation = annotation)
+#' class(p)
+#' }
 #' @export
 annotation_diagnostic_multiplot_UI_helper_interactive <- function(cpdNb,
     annotation, splNum = NULL, splColrColumn = NULL,
@@ -586,6 +608,18 @@ max_eic_int_in_window <- function(annotation, bounds) {
 #' @param source (character) plotly event source id
 #'
 #' @return A plotly htmlwidget
+#' @examples
+#' ## Retention time correction table of 3 compounds
+#' correctedRtTable <- data.frame(
+#'     cpdID = c('ID-1', 'ID-2', 'ID-3'),
+#'     cpdName = c('Cpd 1', 'Cpd 2', 'Cpd 3'),
+#'     rt = c(100, 200, 300), rt_dev_sec = c(1, 2.2, 2.9),
+#'     isReference = c('Reference set', 'External set', 'Reference set'),
+#'     predictedRtDrift = c(1, 1.95, 2.9),
+#'     correctedRt = c(101, 201.95, 302.9), stringsAsFactors = FALSE)
+#'
+#' p <- rtCorrection_interactive_plot_UI_helper(correctedRtTable)
+#' class(p)
 #' @export
 rtCorrection_interactive_plot_UI_helper <- function(
     correctedRtTable, source = "rtCorrPlot") {
@@ -596,15 +630,13 @@ rtCorrection_interactive_plot_UI_helper <- function(
     ct <- correctedRtTable
     ctSorted <- ct[order(ct$rt), ]
     plt <- plotly::plot_ly(source = source)
-    for (grp in intersect(names(refPalette),
-                          unique(ct$isReference))) {
+    for (grp in intersect(names(refPalette), unique(ct$isReference))) {
         sub <- ct[ct$isReference == grp, , drop = FALSE]
         plt <- plotly::add_trace(plt, data = sub,
             x = ~rt, y = ~rt_dev_sec,
             type = "scatter", mode = "markers",
             name = grp,
-            marker = list(color = refPalette[[grp]],
-                          size = 10),
+            marker = list(color = refPalette[[grp]], size = 10),
             text = ~paste0(
                 cpdName,
                 "<br>rt: ", round(rt, 2),
@@ -670,6 +702,26 @@ rt_windows_for_cpd <- function(annotation, cpdNb) {
 #' both. Invalid or empty targets trigger an error.
 #'
 #' @return The updated \code{peakPantheRAnnotation}.
+#' @examples
+#' if(requireNamespace('faahKO')){
+#' ## Initialise a peakPantheRAnnotation object with 1 sample and 2 compounds
+#' library(faahKO)
+#' spectraPaths <- system.file('cdf/KO/ko15.CDF', package = 'faahKO')
+#' targetFeatTable <- data.frame(
+#'     cpdID = c('ID-1', 'ID-2'), cpdName = c('Cpd 1', 'Cpd 2'),
+#'     rtMin = c(3310, 3280), rt = c(3344.888, 3385.577),
+#'     rtMax = c(3390, 3440), mzMin = c(522.194778, 496.195038),
+#'     mz = c(522.2, 496.2), mzMax = c(522.205222, 496.204962),
+#'     stringsAsFactors = FALSE)
+#' annotation <- peakPantheRAnnotation(spectraPaths = spectraPaths,
+#'                                     targetFeatTable = targetFeatTable)
+#'
+#' ## Set the uROI of the first compound
+#' annotation <- apply_rt_window_to_annotation(annotation, cpdNb = 1,
+#'                                             rt = c(3320, 3370),
+#'                                             targets = 'uROI')
+#' uROI(annotation)
+#' }
 #' @export
 apply_rt_window_to_annotation <- function(annotation, cpdNb, rt,
     targets = c("uROI", "FIR")) {
@@ -746,8 +798,8 @@ subset_annot_diag_plot_UI_helper <- function(cpdNb, annotation, splNum=NULL,
         currentSplChoice <- sort(sample(eligible, size = splNum,
                                         replace = FALSE))
     } else {
-        currentSplChoice <- eligible[round(seq(1, nEligible,
-                                               length.out = splNum))]
+        currentSplChoice <- eligible[
+            round(seq(1, nEligible, length.out = splNum))]
     }
 
     subsetAnnotation <- annotation[currentSplChoice, cpdNb]

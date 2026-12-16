@@ -44,3 +44,31 @@ annotation. Data written directly to the slot
 (\code{object@dataPoints <- value}) is not marked and is always read again
 from disk.
 }
+\examples{
+if(requireNamespace('faahKO')){
+## Initialise a peakPantheRAnnotation object with 1 sample and 2 compounds
+library(faahKO)
+spectraPaths <- system.file('cdf/KO/ko15.CDF', package = 'faahKO')
+targetFeatTable <- data.frame(
+    cpdID = c('ID-1', 'ID-2'), cpdName = c('Cpd 1', 'Cpd 2'),
+    rtMin = c(3310, 3280), rt = c(3344.888, 3385.577),
+    rtMax = c(3390, 3440), mzMin = c(522.194778, 496.195038),
+    mz = c(522.2, 496.2), mzMax = c(522.205222, 496.204962),
+    stringsAsFactors = FALSE)
+annotation <- peakPantheRAnnotation(spectraPaths = spectraPaths,
+                                    targetFeatTable = targetFeatTable)
+
+annotation <- peakPantheR_parallelAnnotation(annotation,
+                                            verbose = FALSE)$annotation
+
+## Shift the retention time of the first compound by 2 seconds
+newDataPoints <- dataPoints(annotation)
+newDataPoints[[1]][[1]]$rt <- newDataPoints[[1]][[1]]$rt + 2
+dataPoints(annotation) <- newDataPoints
+
+## Refit using the modified data, without reading the raw files
+refit <- peakPantheR_parallelAnnotation(annotation,
+                                        verbose = FALSE)$annotation
+peakTables(refit)[[1]]
+}
+}

@@ -93,7 +93,8 @@ the LC-MS files for the compounds that need filling.
 There are also two related switches:
 
 - `@useFIR` selects `useFIR = FALSE` propagates failed fits
-as `NA`; `useFIR = TRUE` produces filled rows via numerical integration of the `@FIR`.
+as `NA`; `useFIR = TRUE` produces filled rows via numerical integration of
+the `@FIR`.
 - `@useUROI` should be kept as `TRUE` after the initial data read and is
 scheduled for deprecation.
 

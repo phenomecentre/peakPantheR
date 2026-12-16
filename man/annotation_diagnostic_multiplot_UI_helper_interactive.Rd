@@ -59,3 +59,26 @@ plotly-based sibling of
 interactive plotly htmlwidget for the requested compound, or an empty
 plotly figure when there is nothing to plot.
 }
+\examples{
+if(requireNamespace('faahKO')){
+## Initialise a peakPantheRAnnotation object with 1 sample and 2 compounds
+library(faahKO)
+spectraPaths <- system.file('cdf/KO/ko15.CDF', package = 'faahKO')
+targetFeatTable <- data.frame(
+    cpdID = c('ID-1', 'ID-2'), cpdName = c('Cpd 1', 'Cpd 2'),
+    rtMin = c(3310, 3280), rt = c(3344.888, 3385.577),
+    rtMax = c(3390, 3440), mzMin = c(522.194778, 496.195038),
+    mz = c(522.2, 496.2), mzMax = c(522.205222, 496.204962),
+    stringsAsFactors = FALSE)
+annotation <- peakPantheRAnnotation(spectraPaths = spectraPaths,
+                                    targetFeatTable = targetFeatTable)
+
+annotation <- peakPantheR_parallelAnnotation(annotation,
+                                            verbose = FALSE)$annotation
+
+## Interactive diagnostic plot of the first compound
+p <- annotation_diagnostic_multiplot_UI_helper_interactive(cpdNb = 1,
+                                                annotation = annotation)
+class(p)
+}
+}

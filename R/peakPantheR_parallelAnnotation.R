@@ -313,8 +313,9 @@ centr=TRUE, curveModel='skewedGaussian', inVerbose=TRUE, cacheEntry=NULL,
     # read the file; parallelAnnotation_wholeFileValues() completes them from
     # the cache entry so the returned values are always the ones to store.
     result <- tryCatch({
-        tmpResult <- peakPantheR::peakPantheR_singleFileSearch(singleSpectraDataPath,
-            targetFeatTable, peakStatistic = TRUE, plotEICsPath = NA,
+        tmpResult <- peakPantheR::peakPantheR_singleFileSearch(
+            singleSpectraDataPath, targetFeatTable,
+            peakStatistic = TRUE, plotEICsPath = NA,
             getAcquTime = inGetAcquTime, FIR = inFIR, centroided = centr,
             curveModel = curveModel, verbose = inVerbose,
             cacheROI = inCacheROI,
@@ -348,7 +349,8 @@ centr=TRUE, curveModel='skewedGaussian', inVerbose=TRUE, cacheEntry=NULL,
 }
 
 
-## Resolve BPPARAM: return a valid BiocParallelParam, constructing a default if needed
+## Resolve BPPARAM: return a valid BiocParallelParam, constructing a default
+## if needed
 .resolveBPPARAM <- function(BPPARAM, nCores) {
     if (is.null(BPPARAM)) {
         if (nCores > 1) {
