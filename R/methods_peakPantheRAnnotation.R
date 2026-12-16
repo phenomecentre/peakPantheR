@@ -206,7 +206,9 @@ setGeneric("uROI", function(object, ...) standardGeneric("uROI"))
 #' \code{ROI} is fitted from the cached \code{@dataPoints}. If a \code{uROI}
 #' in use is not contained in \code{ROI},
 #' \code{peakPantheR_parallelAnnotation} sets the \code{ROI} of that compound
-#' to its \code{uROI} and reads the window again from the LC-MS files.
+#' to its \code{uROI} and reads the window again from the LC-MS files. If
+#' \code{ROI} was itself narrowed since the last annotation, it is kept and
+#' \code{uROI} is limited to it.
 #' @param object peakPantheRAnnotation
 #' @return (data.frame) target feature table with compounds as row and uROI
 #' parameters as columns
@@ -767,13 +769,16 @@ setGeneric("dataPoints<-",
 #' responsible for clearing or refitting.
 #'
 #' The assigned data is taken to correspond to the current \code{@ROI} and is
-#' marked as such, so \code{peakPantheR_parallelAnnotation()} reuses it
-#' without reading the raw files. Data points outside the integration window
-#' are ignored at fit. Data previously extracted at other \code{ROI} bounds
-#' (e.g. taken from the object before its \code{@ROI} was changed) triggers a
-#' warning and is read again from disk at the next annotation. Data written
-#' directly to the slot (\code{object@dataPoints <- value}) is not marked and
-#' is always read again from disk.
+#' marked as such, so refitting an already annotated object
+#' (\code{isAnnotated=TRUE}) with \code{peakPantheR_parallelAnnotation()}
+#' reuses it without reading the raw files. The first annotation of an object
+#' always reads the raw files and replaces the data. Data points outside the
+#' integration window are ignored at fit. Data previously extracted at other
+#' \code{ROI} bounds (e.g. taken from the object before its \code{@ROI} was
+#' changed) triggers a warning and is read again from disk at the next
+#' annotation. Data written directly to the slot
+#' (\code{object@dataPoints <- value}) is not marked and is always read again
+#' from disk.
 #'
 #' @param object \code{peakPantheRAnnotation}
 #' @param value A list of length \code{nbSamples(object)} of
@@ -1265,10 +1270,10 @@ setGeneric("annotationParamsDiagnostic",
 #' @description Set updated ROI (uROI) and Fallback Integration Regions (FIR)
 #' based on the annotation results. If the object is not annotated, it is
 #' returned untouched. ROI is not modified. uROI are set as the
-#' minimum and maximum found peaks limits (+/-5\% of ROI in retention time),
+#' minimum and maximum found peaks limits (+/-5\% of ROI in rt and m/z),
 #' replacing any previous uROI limits; the expected rt and mz of existing uROI
-#' are kept. FIR are set as the median of the found limits (rtMin, rtMax, mzMin,
-#' mzMax), replacing any previous FIR. Samples filled with FIR are ignored. For
+#' are kept. FIR are set as the median of the found limits (+/-5\% of ROI in
+#' m/z), replacing any previous FIR. Samples filled with FIR are ignored. For
 #' compounds without found peaks, uROI and FIR are set to the ROI limits.
 #' @param object (peakPantheRAnnotation) Annotated peakPantheRAnnotation object
 #' @param verbose (bool) If TRUE message progress of uROI and FIR calculation
@@ -1346,11 +1351,17 @@ annotationParamsDiagnostic_limits <- function(annotation) {
     names(limits) <- cols
     return(limits)
 }
+# m/z margin around the found peaks (5% of ROI). Found peaks often share a
+# single m/z: without margin the window has no width, and rounding its limits
+# (e.g. export to CSV) or a small mass shift excludes all the data
+annotationParamsDiagnostic_mzMargin <- function(annotation) {
+    return((annotation@ROI$mzMax - annotation@ROI$mzMin) * 0.05)
+}
 # annotationParamsDiagnostic for uROI
 annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
     foundLimits <- annotationParamsDiagnostic_limits(outAnnotation)
     if (verbose) { message('uROI will be set as mimimum/maximum of',
-                        ' found peaks (+/-5% of ROI in retention time)') }
+                        ' found peaks (+/-5% of ROI)') }
     # rt ROI 5% (no NA in ROI rtMin/rtMax)
     rtMargin <- (ROI(outAnnotation)$rtMax - ROI(outAnnotation)$rtMin) * 0.05
     # rtMin (min found peak -5% of ROI)
@@ -1371,17 +1382,20 @@ annotationParamsDiagnostic_uROI <- function(outAnnotation, verbose) {
                             ' replaced with ROI rtMax') }
         rtMaxUROI[is.infinite(rtMaxUROI)] <-
             outAnnotation@ROI[is.infinite(rtMaxUROI), "rtMax"] }
-    # mzMin
+    # mzMin (min found peak -5% of ROI)
+    mzMargin <- annotationParamsDiagnostic_mzMargin(outAnnotation)
     mzMinUROI <- unname(vapply(foundLimits$mzMin, min,
         na.rm = TRUE, FUN.VALUE = numeric(1)))
+    mzMinUROI <- mzMinUROI - mzMargin
     if (sum(is.infinite(mzMinUROI)) != 0) {
         if (verbose) {
             message("uROI min mzMin which are NA are replaced ROI mzMin") }
         mzMinUROI[is.infinite(mzMinUROI)] <-
             outAnnotation@ROI[is.infinite(mzMinUROI), "mzMin"] }
-    # mzMax
+    # mzMax (max found peak +5% of ROI)
     mzMaxUROI <- unname(vapply(foundLimits$mzMax, max,
         na.rm = TRUE, FUN.VALUE = numeric(1)))
+    mzMaxUROI <- mzMaxUROI + mzMargin
     if (sum(is.infinite(mzMaxUROI)) != 0) {
         if (verbose) {
             message("uROI max mzMax which are NA are replaced ROI mzMax") }
@@ -1428,18 +1442,21 @@ annotationParamsDiagnostic_FIR <- function(outAnnotation, verbose) {
         rtMaxFIR[is.na(rtMaxFIR)] <-
             outAnnotation@uROI[is.na(rtMaxFIR), "rtMax"] }
 
-    # mzMin
+    # mzMin (median -5% of ROI)
+    mzMargin <- annotationParamsDiagnostic_mzMargin(outAnnotation)
     mzMinFIR <- unname(vapply(foundLimits$mzMin,
         stats::median, na.rm = TRUE, FUN.VALUE = numeric(1)))
+    mzMinFIR <- mzMinFIR - mzMargin
     if (sum(is.na(mzMinFIR)) != 0) {
         if (verbose) {
             message("FIR median mzMin which are NA are replaced uROI mzMin") }
         mzMinFIR[is.na(mzMinFIR)] <-
             outAnnotation@uROI[is.na(mzMinFIR), "mzMin"] }
 
-    # mzMax
+    # mzMax (median +5% of ROI)
     mzMaxFIR <- unname(vapply(foundLimits$mzMax,
         stats::median, na.rm = TRUE, FUN.VALUE = numeric(1)))
+    mzMaxFIR <- mzMaxFIR + mzMargin
     if (sum(is.na(mzMaxFIR)) != 0) {
         if (verbose) {
             message("FIR median mzMax which are NA are replaced uROI mzMax") }

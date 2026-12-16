@@ -22,7 +22,9 @@ by the user when reviewing integration and fit. A \code{uROI} inside
 \code{ROI} is fitted from the cached \code{@dataPoints}. If a \code{uROI}
 in use is not contained in \code{ROI},
 \code{peakPantheR_parallelAnnotation} sets the \code{ROI} of that compound
-to its \code{uROI} and reads the window again from the LC-MS files.
+to its \code{uROI} and reads the window again from the LC-MS files. If
+\code{ROI} was itself narrowed since the last annotation, it is kept and
+\code{uROI} is limited to it.
 }
 \examples{
 if(requireNamespace('faahKO')){

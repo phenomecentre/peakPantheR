@@ -17,9 +17,11 @@
 #' modified between runs without triggering a read as long as they stay
 #' inside \code{@ROI}. If \code{useUROI} is TRUE and a \code{uROI} is not
 #' contained in its \code{ROI}, the \code{ROI} of that compound is set to its
-#' \code{uROI} in the returned object and the window is read again. A
-#' \code{FIR} extending beyond \code{ROI} is read from the raw file for the
-#' compounds that need filling. For a file served from the cache the previous
+#' \code{uROI} in the returned object and the window is read again. If the
+#' \code{ROI} was itself narrowed since the last annotation, it is kept and
+#' the \code{uROI} is limited to it. A \code{FIR} extending beyond
+#' \code{ROI} is read from the raw file for the compounds that need filling.
+#' For a file served from the cache the previous
 #' \code{@TIC} and \code{@acquisitionTime} are kept.
 #'
 #' @param object (peakPantheRAnnotation) Initialised peakPantheRAnnotation
@@ -48,7 +50,8 @@
 #' \code{@peakFit} and \code{@dataPoints}. The returned annotation has the
 #' same \code{nbCompounds} as the input; only rows matching \code{compounds}
 #' are refit. Unknown cpdIDs raise an error; duplicates in \code{compounds}
-#' are silently deduplicated.
+#' are silently deduplicated. A sample that fails is kept with its previous
+#' results and listed in \code{failures}.
 #' @param ... Passes arguments to \code{findTargetFeatures} to alter
 #' peak-picking parameters
 #'
@@ -552,19 +555,69 @@ cache_stampAssigned <- function(dataPoints, ROI, warnStale = FALSE) {
 }
 
 
-# When uROI is the integration window and is not contained in ROI, ROI (the
-# extraction envelope) becomes the uROI asked by the user. The cached data of
-# these compounds no longer matches ROI and is read again from disk.
+# ROI bounds the cached data of each compound was extracted at (first sample
+# with a stamp), one row per compound; NA when unknown
+cache_extractionROI <- function(object) {
+    out <- matrix(NA_real_, nrow = nbCompounds(object), ncol = 4,
+                    dimnames = list(NULL, cache_boundsCols))
+    for (ROIsDataPoint in object@dataPoints) {
+        for (i in which(is.na(out[seq_along(ROIsDataPoint), "rtMin"]))) {
+            stamp <- attr(ROIsDataPoint[[i]], "extractionBounds", exact = TRUE)
+            if (!is.null(stamp)) { out[i, ] <- stamp[cache_boundsCols] }
+        }
+    }
+    return(as.data.frame(out))
+}
+
+
+# Limit each window (uROI or FIR, one row per compound) to its ROI. A window
+# with no overlap with its ROI is set to the ROI bounds
+limitWindowToROI <- function(window, ROI) {
+    for (dim in c("rt", "mz")) {
+        minCol <- paste0(dim, "Min"); maxCol <- paste0(dim, "Max")
+        newMin <- pmax(window[[minCol]], ROI[[minCol]])
+        newMax <- pmin(window[[maxCol]], ROI[[maxCol]])
+        apart <- (newMin > newMax) %in% TRUE
+        newMin[apart] <- ROI[[minCol]][apart]
+        newMax[apart] <- ROI[[maxCol]][apart]
+        window[[minCol]] <- newMin
+        window[[maxCol]] <- newMax
+    }
+    return(window)
+}
+
+
+# When uROI is the integration window and is not contained in ROI:
+# - if ROI was changed since the data was extracted and uROI was inside the
+#   previous ROI, the user narrowed (or moved) ROI: uROI is limited to ROI
+# - otherwise the user asked for a uROI outside of ROI: ROI (the extraction
+#   envelope) becomes that uROI
+# The cached data of these compounds no longer matches ROI and is read again
+# from disk.
 parallelAnnotation_syncROI <- function(object, verbose) {
     if (!useUROI(object) || (nbCompounds(object) == 0)) { return(object) }
-    newROI <- object@uROI
-    defined <- rowSums(is.na(newROI[, cache_boundsCols, drop = FALSE])) == 0
-    outside <- defined & !.boundsContains(outer = object@ROI, inner = newROI)
-    if (any(outside)) {
-        cols <- c("rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax")
-        object@ROI[outside, cols] <- newROI[outside, cols]
+    uROI <- object@uROI
+    defined <- rowSums(is.na(uROI[, cache_boundsCols, drop = FALSE])) == 0
+    outside <- defined & !.boundsContains(outer = object@ROI, inner = uROI)
+    if (!any(outside)) { return(object) }
+
+    previous <- cache_extractionROI(object)
+    changed <- rowSums(previous != object@ROI[, cache_boundsCols]) > 0
+    narrowed <- outside & (changed %in% TRUE) &
+        .boundsContains(outer = previous, inner = uROI)
+    if (any(narrowed)) {
+        object@uROI[narrowed, ] <- limitWindowToROI(uROI[narrowed, ],
+                                                    object@ROI[narrowed, ])
         if (verbose) {
-            message("  uROI is not contained in ROI for ", sum(outside),
+            message("  ROI changed and no longer contains uROI for ",
+                sum(narrowed), " compound(s): uROI limited to ROI") }
+    }
+    extended <- outside & !narrowed
+    if (any(extended)) {
+        cols <- c("rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax")
+        object@ROI[extended, cols] <- uROI[extended, cols]
+        if (verbose) {
+            message("  uROI is not contained in ROI for ", sum(extended),
                 " compound(s): ROI set to uROI, data will be read from disk")
         }
     }
@@ -576,8 +629,8 @@ parallelAnnotation_syncROI <- function(object, verbose) {
 # the full-width input `object`. `j` is an integer vector of compound column
 # positions (strict subset of seq_len(nbCompounds(object))). Unselected rows
 # of @peakTables/@peakFit/@dataPoints are preserved from `object`. Samples
-# that fail during the sub-run are dropped, matching the existing behaviour
-# of peakPantheR_parallelAnnotation for failed files.
+# that fail during the sub-run are kept with all their previous results (the
+# other compounds did not need a refit) and are reported in the failures.
 parallelAnnotation_compoundSubset <- function(object, j, BPPARAM, nCores,
     getAcquTime, centroided, curveModel, verbose, ...) {
     sub <- object[, j]
@@ -592,36 +645,31 @@ parallelAnnotation_compoundSubset <- function(object, j, BPPARAM, nCores,
         return(list(annotation = object, failures = fail_table))
     }
 
-    # Align original object to the sub-run's sample order (which may have
-    # been reordered by acquisition date and may have dropped failed files)
-    orig_idx <- match(filepath(sub_out), filepath(object))
-    full_out <- object[orig_idx, ]
+    # position of each sample in the sub-run (reordered by acquisition date,
+    # NA if the sample failed)
+    full_out <- object
+    subIdx <- match(filepath(object), filepath(sub_out))
 
-    # Overwrite rows `j` of per-sample peakTables / peakFit / dataPoints
-    new_pt <- full_out@peakTables
-    new_pf <- full_out@peakFit
-    new_dp <- full_out@dataPoints
-    for (s in seq_len(nbSamples(full_out))) {
-        if (!is.null(new_pt[[s]]) && !is.null(sub_out@peakTables[[s]])) {
-            new_pt[[s]][j, ] <- sub_out@peakTables[[s]]
+    # Overwrite rows `j` of per-sample peakTables / peakFit / dataPoints. TIC
+    # and acquisitionTime are whole-file quantities, taken from the sub-run
+    for (s in which(!is.na(subIdx))) {
+        k <- subIdx[s]
+        full_out@peakTables[[s]][j, ] <- sub_out@peakTables[[k]]
+        full_out@peakFit[[s]][j] <- sub_out@peakFit[[k]]
+        if (!is.null(full_out@dataPoints[[s]])) {
+            full_out@dataPoints[[s]][j] <- sub_out@dataPoints[[k]]
         }
-        if (!is.null(new_pf[[s]]) && !is.null(sub_out@peakFit[[s]])) {
-            new_pf[[s]][j] <- sub_out@peakFit[[s]]
-        }
-        if (!is.null(new_dp[[s]]) && !is.null(sub_out@dataPoints[[s]])) {
-            new_dp[[s]][j] <- sub_out@dataPoints[[s]]
-        }
+        full_out@TIC[s] <- sub_out@TIC[k]
+        full_out@acquisitionTime[s] <- sub_out@acquisitionTime[k]
     }
-    full_out@peakTables <- new_pt
-    full_out@peakFit <- new_pf
-    full_out@dataPoints <- new_dp
-    # ROI rows of the refit compounds (changed when a uROI was not contained)
+    # ROI and uROI of the refit compounds (see parallelAnnotation_syncROI)
     full_out@ROI[j, ] <- sub_out@ROI
+    full_out@uROI[j, ] <- sub_out@uROI
 
-    # TIC and acquisitionTime are whole-file quantities: take from sub_out
-    full_out@TIC <- sub_out@TIC
-    full_out@acquisitionTime <- sub_out@acquisitionTime
-    full_out@isAnnotated <- TRUE
+    # reorder by acquisition date if available, as for a full annotation
+    if (!anyNA(acquisitionTime(full_out))) {
+        full_out <- full_out[order(acquisitionTime(full_out)), ]
+    }
 
     validObject(full_out)
     return(list(annotation = full_out, failures = fail_table))

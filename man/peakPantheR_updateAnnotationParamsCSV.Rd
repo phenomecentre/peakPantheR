@@ -18,8 +18,10 @@ peakPantheR_updateAnnotationParamsCSV(
 
 \item{target}{(str) For basic-layout CSVs, which slot(s) to update. Either
 \code{"uROI"} (default; updates \code{@uROI} and \code{@FIR}) or
-\code{"ROI"} (legacy; updates \code{@ROI} only, with a deprecation
-message). Ignored for advanced-layout CSVs, which always update all three.}
+\code{"ROI"} (legacy, with a deprecation message; updates \code{@ROI}.
+\code{@uROI} and \code{@FIR} follow if they were the same as \code{@ROI},
+otherwise they are limited to the new \code{@ROI}). Ignored for
+advanced-layout CSVs, which always update all three.}
 
 \item{verbose}{(bool) If TRUE message progress.}
 }

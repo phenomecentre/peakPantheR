@@ -9,8 +9,9 @@ REFITTING WITHOUT RE-READING RAW FILES
   - `peakPantheR_parallelAnnotation()` reuses the cached `@dataPoints`, `@TIC` and `@acquisitionTime` of an already annotated object. A compound is only re-read if its `@ROI` bounds changed since extraction, or if it needs filling from a `@FIR` that extends beyond `@ROI`
   - `@dataPoints` always covers the full `@ROI`, even when `@uROI` is narrower. `peakPantheR_singleFileSearch()` gains a `cacheROI` argument to set this extraction window separately from the fitted one
   - Objects annotated with an earlier version need their raw files for the first refit, which re-reads the data once
-  - `dataPoints<-` and `peakPantheRAnnotation(dataPoints = ...)` treat the supplied data as extracted at the current `@ROI`, so the next annotation reuses it. `dataPoints<-` warns if the data was extracted at other bounds
+  - `dataPoints<-` and `peakPantheRAnnotation(dataPoints = ...)` treat the supplied data as extracted at the current `@ROI`, so refitting an already annotated object reuses it (a first annotation always reads the raw files). `dataPoints<-` warns if the data was extracted at other bounds
   - New `peakPantheR_updateAnnotationParamsCSV()` updates the ROI, uROI and FIR of an existing annotation from a CSV while keeping its cached data. Basic-layout CSVs update `@uROI` and `@FIR`; `target = "ROI"` updates `@ROI` instead, but is deprecated
+  - Refitting a subset of compounds (`compounds = ...`) keeps every sample: if a file cannot be processed, its previous results are kept and it is listed in `failures`
   - `@acquisitionTime` is no longer blanked when a file is re-read with `getAcquTime = FALSE`
 
 ROI, uROI AND FIR
@@ -19,7 +20,8 @@ ROI, uROI AND FIR
   - `@uROI` and `@FIR` are seeded from `@ROI` when not supplied, and `@uROIExist` / `@useUROI` default to `TRUE`; default results are unchanged
   - A supplied `uROI` is now used by default (`peakPantheRAnnotation()`, `resetAnnotation()` and parameters loaded from CSV), without having to set `useUROI = TRUE`. Set `useUROI = FALSE` to integrate over the full `@ROI`
   - `annotationParamsDiagnostic()` now recalculates the `@uROI` and `@FIR` limits each time it is called, replacing existing ones (e.g. set manually or loaded from CSV) whatever the value of `useFIR`. Samples filled with `@FIR` are ignored. The expected rt and m/z of an existing `@uROI` are kept, so a retention time correction is not lost
-  - If `@uROI` is not contained in `@ROI`, `peakPantheR_parallelAnnotation()` sets `@ROI` to `@uROI`, re-reads the data and reports the number of compounds affected
+  - `annotationParamsDiagnostic()` adds a margin of 5% of the `@ROI` width in m/z to the suggested `@uROI` and `@FIR`. Peaks found at a single m/z gave windows without width, which missed all the data after export to CSV
+  - If `@uROI` is not contained in `@ROI`, `peakPantheR_parallelAnnotation()` sets `@ROI` to `@uROI`, re-reads the data and reports the number of compounds affected. If `@ROI` itself was narrowed, it is kept and `@uROI` is limited to it
 
 RETENTION TIME CORRECTION
 

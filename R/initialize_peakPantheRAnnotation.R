@@ -51,7 +51,8 @@
 #' @param dataPoints A list of length number of spectra files. Each list element
 #' is a \emph{ROIsDataPoint} list of \code{data.frame} of raw data points for
 #' each ROI/uROI (retention time 'rt', mass 'mz' and intensity 'int' (as column)
-#' of each raw data points (as row))
+#' of each raw data points (as row)). Only reused by
+#' \code{peakPantheR_parallelAnnotation()} if \code{isAnnotated=TRUE}
 #' @param peakFit A list of length number of spectra files. Each list element is
 #' a \emph{curveFit} list of \code{peakPantheR_curveFit} or NA for each ROI
 #' @param isAnnotated A logical stating in the annotation took place

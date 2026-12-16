@@ -82,7 +82,8 @@ within. This slot will be updated by the user when reviewing the integration
 boundaries and refitting. A `uROI` inside `ROI` is refitted from the cached
 data. If a `uROI` in use is not contained in `ROI`, the `ROI` of that
 compound is set to its `uROI` and the window is read again from the LC-MS
-files.
+files. If `ROI` was itself narrowed since the last annotation, it is kept and
+`uROI` is limited to it.
 - **`@FIR`** — _fallback integration window_. When `useFIR = TRUE` and a
 fit fails inside `@uROI`, the raw signal is integrated over `@FIR` and the
 resulting row is flagged `is_filled = TRUE`. A `FIR` inside `ROI` is
@@ -293,9 +294,9 @@ Based on the fit results, updated ROI (`uROI`) and fallback integration region
 (`FIR`) can be automatically determined using `annotationParamsDiagnostic()`:
 
 * `uROI` are established as the min/max (`rt` and `m/z`) of the found peaks 
-(+/- 5% in RT)
+(+/- 5% of the `ROI` width)
 * `FIR` are established as the median of found `rtMin`, `rtMax`, `mzMin`,
-`mzMax`
+`mzMax` (+/- 5% of the `ROI` width in `m/z`)
 
 ```{r}
 updated_annotation  <- annotationParamsDiagnostic(data_annotation, verbose=TRUE)

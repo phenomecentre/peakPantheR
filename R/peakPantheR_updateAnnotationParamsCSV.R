@@ -36,8 +36,10 @@
 #' @param CSVParamPath (str) Path to a CSV file of fit parameters.
 #' @param target (str) For basic-layout CSVs, which slot(s) to update. Either
 #' \code{"uROI"} (default; updates \code{@uROI} and \code{@FIR}) or
-#' \code{"ROI"} (legacy; updates \code{@ROI} only, with a deprecation
-#' message). Ignored for advanced-layout CSVs, which always update all three.
+#' \code{"ROI"} (legacy, with a deprecation message; updates \code{@ROI}.
+#' \code{@uROI} and \code{@FIR} follow if they were the same as \code{@ROI},
+#' otherwise they are limited to the new \code{@ROI}). Ignored for
+#' advanced-layout CSVs, which always update all three.
 #' @param verbose (bool) If TRUE message progress.
 #'
 #' @return (peakPantheRAnnotation) The input object with updated bound slots.
@@ -93,8 +95,9 @@ peakPantheR_updateAnnotationParamsCSV <- function(annotation, CSVParamPath,
                 'Future releases will update @uROI / @FIR by default; ',
                 'pass target = "uROI" explicitly to adopt the new behaviour ',
                 'or switch to an advanced-layout CSV.')
-        annotation@ROI <- params$targetFeatTable[, c("rtMin", "rt", "rtMax",
-                                                        "mzMin", "mz", "mzMax")]
+        annotation <- updateCSV_setROI(annotation,
+            params$targetFeatTable[, c("rtMin", "rt", "rtMax", "mzMin", "mz",
+                                        "mzMax")])
     } else {
         new_bounds <- params$targetFeatTable[, c("rtMin", "rt", "rtMax",
                                                     "mzMin", "mz", "mzMax")]
@@ -114,4 +117,25 @@ peakPantheR_updateAnnotationParamsCSV <- function(annotation, CSVParamPath,
                 nbCompounds(annotation), ' compounds')
     }
     annotation
+}
+
+
+# Set a new ROI. uROI / FIR equal to the previous ROI of the compound (default)
+# follow it; customised ones are limited to the new ROI, otherwise the wider
+# uROI would replace the new ROI at the next annotation
+updateCSV_setROI <- function(annotation, newROI) {
+    isROI <- function(window) {
+        rowSums(window[, cache_boundsCols] !=
+            annotation@ROI[, cache_boundsCols]) %in% 0
+    }
+    uROICols <- c("rtMin", "rt", "rtMax", "mzMin", "mz", "mzMax")
+    sameUROI <- isROI(annotation@uROI)
+    sameFIR <- isROI(annotation@FIR)
+    annotation@ROI <- newROI
+    annotation@uROI <- limitWindowToROI(annotation@uROI, newROI)
+    annotation@FIR <- limitWindowToROI(annotation@FIR, newROI)
+    annotation@uROI[sameUROI, uROICols] <- newROI[sameUROI, uROICols]
+    annotation@FIR[sameFIR, cache_boundsCols] <- newROI[sameFIR,
+                                                        cache_boundsCols]
+    return(annotation)
 }

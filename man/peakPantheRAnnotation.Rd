@@ -118,7 +118,8 @@ results as columns.}
 \item{dataPoints}{A list of length number of spectra files. Each list element
 is a \emph{ROIsDataPoint} list of \code{data.frame} of raw data points for
 each ROI/uROI (retention time 'rt', mass 'mz' and intensity 'int' (as column)
-of each raw data points (as row))}
+of each raw data points (as row)). Only reused by
+\code{peakPantheR_parallelAnnotation()} if \code{isAnnotated=TRUE}}
 
 \item{peakFit}{A list of length number of spectra files. Each list element is
 a \emph{curveFit} list of \code{peakPantheR_curveFit} or NA for each ROI}
@@ -192,7 +193,9 @@ by the user when reviewing integration and fit. A \code{uROI} inside
 \code{ROI} is fitted from the cached \code{@dataPoints}. If a \code{uROI}
 in use is not contained in \code{ROI},
 \code{peakPantheR_parallelAnnotation} sets the \code{ROI} of that compound
-to its \code{uROI} and reads the window again from the LC-MS files.}
+to its \code{uROI} and reads the window again from the LC-MS files. If
+\code{ROI} was itself narrowed since the last annotation, it is kept and
+\code{uROI} is limited to it.}
 
 \item{\code{filepath}}{A character vector of file paths, of length number of spectra
 files}

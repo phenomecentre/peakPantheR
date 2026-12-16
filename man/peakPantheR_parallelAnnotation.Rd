@@ -50,7 +50,8 @@ compound rows retain their prior per-sample \code{@peakTables},
 \code{@peakFit} and \code{@dataPoints}. The returned annotation has the
 same \code{nbCompounds} as the input; only rows matching \code{compounds}
 are refit. Unknown cpdIDs raise an error; duplicates in \code{compounds}
-are silently deduplicated.}
+are silently deduplicated. A sample that fails is kept with its previous
+results and listed in \code{failures}.}
 
 \item{...}{Passes arguments to \code{findTargetFeatures} to alter
 peak-picking parameters}
@@ -78,9 +79,11 @@ served from this cache when its data was extracted at its current
 modified between runs without triggering a read as long as they stay
 inside \code{@ROI}. If \code{useUROI} is TRUE and a \code{uROI} is not
 contained in its \code{ROI}, the \code{ROI} of that compound is set to its
-\code{uROI} in the returned object and the window is read again. A
-\code{FIR} extending beyond \code{ROI} is read from the raw file for the
-compounds that need filling. For a file served from the cache the previous
+\code{uROI} in the returned object and the window is read again. If the
+\code{ROI} was itself narrowed since the last annotation, it is kept and
+the \code{uROI} is limited to it. A \code{FIR} extending beyond
+\code{ROI} is read from the raw file for the compounds that need filling.
+For a file served from the cache the previous
 \code{@TIC} and \code{@acquisitionTime} are kept.
 }
 \examples{

@@ -52,7 +52,9 @@
 #' \code{ROI} is fitted from the cached \code{@dataPoints}. If a \code{uROI}
 #' in use is not contained in \code{ROI},
 #' \code{peakPantheR_parallelAnnotation} sets the \code{ROI} of that compound
-#' to its \code{uROI} and reads the window again from the LC-MS files.
+#' to its \code{uROI} and reads the window again from the LC-MS files. If
+#' \code{ROI} was itself narrowed since the last annotation, it is kept and
+#' \code{uROI} is limited to it.
 #' @slot filepath A character vector of file paths, of length number of spectra
 #' files
 #' @slot cpdMetadata A data.frame of compound metadata, with compounds as row
